@@ -14,8 +14,14 @@ public static class Strings
     public const string Close = "Close";
 
     // ---- check flow ----
-    public const string OsTooOld = "Windows 11 24H2 required";
-    public const string OsTooOldDetail = "This updater is built for Windows 11 24H2 and newer, and won't run on older Windows.";
+    public static string OsTooOld => AppConfig.Is24H2Dropped ? "Windows 11 26H2 required" : "Windows 11 24H2 required";
+    public const string OsTooOldDetail = "This Windows version is no longer supported. Update Windows, then open the app again.";
+    public const string SupportEndingTitle = "Update Windows before October 12, 2027";
+    public const string SupportEndingDetail = "After that date VLC Updater needs Windows 11 26H2 or newer.";
+    public static string RequiredTitle(Version v) => $"Update {v} is required";
+    public const string RequiredDetail = "This version of VLC Updater can't be used until it is updated.";
+    public const string RequiredManual = "This update can't install itself. Download it from GitHub and run the setup.";
+    public const string DataWasReset = "Saved settings and cached installers were reset for this version.";
     public const string Checking = "Checking for updates\u2026";
     public const string CheckingDetail = "Contacting GitHub and artifacts.videolan.org";
     public const string CheckingVlc = "Checking for VLC updates\u2026";

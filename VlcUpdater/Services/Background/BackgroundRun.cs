@@ -51,8 +51,15 @@ public static class BackgroundRun
     {
         try
         {
-            var self = await SelfUpdater.CheckAsync(state.AllowPreRelease, ct).ConfigureAwait(false);
-            if (self is not null && state.AutoUpdateSelf && !state.IsAutoUpdatePaused())
+            var check = await SelfUpdater.CheckAsync(state.AllowPreRelease, DataReset.DataVersion(state), ct).ConfigureAwait(false);
+            // "Once checked for": a forced release is remembered even if only the background run saw it.
+            var saved = StateStore.Load();
+            saved.RequiredVersion = check.Required?.ToString();
+            saved.RequiredManual = check.Required is not null && (check.RequiredManual || check.Update is null);
+            StateStore.Save(saved);
+
+            var self = check.Update;
+            if (self is { InstallerUrl.Length: > 0 } && state.AutoUpdateSelf && !state.IsAutoUpdatePaused())
                 await SelfUpdater.PrefetchAsync(self, ct).ConfigureAwait(false);
             return self;
         }
@@ -129,7 +136,7 @@ public static class BackgroundRun
 
         var wantSelf = self is { } s
                        && state.LastNotifiedSelfVersion != s.Version.ToString()
-                       && state.SelfUpdateLaterVersion != s.Version.ToString();
+                       && (s.Flags.HasFlag(ReleaseFlags.Force) || state.SelfUpdateLaterVersion != s.Version.ToString());
 
         if (!wantBuild && !wantSelf) return;
 

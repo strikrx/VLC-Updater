@@ -13,25 +13,9 @@ public static class StateStore
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VlcUpdater");
     private static readonly string FilePath = Path.Combine(Dir, "state.json");
 
-    /// <summary>
-    /// Before the app was renamed to "VLC Updater" its folder was %LOCALAPPDATA%\VlcNightlyUpdater. Move it across once so
-    /// settings, history and cached installers survive the rename. Does nothing for portable copies or a fresh PC.
-    /// </summary>
-    public static void MigrateLegacyFolder()
-    {
-        try
-        {
-            if (Portable.IsPortable || Directory.Exists(Dir)) return;
-            var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VlcNightlyUpdater");
-            if (Directory.Exists(old)) Directory.Move(old, Dir);
-        }
-        catch { /* non-fatal: the app just starts fresh */ }
-    }
-
     /// <summary>Reads state.json, or the backup of the previous save if it is damaged.</summary>
     public static AppState Load()
     {
-        MigrateLegacyFolder();
         return TryRead(FilePath) ?? TryRead(FilePath + ".bak") ?? new AppState();
     }
 
@@ -46,6 +30,7 @@ public static class StateStore
             state.History ??= new();
             state.ArchOverride ??= "auto";
             state.AccentColor ??= "orange";
+            state.Backdrop ??= "black";
             return state;
         }
         catch { return null; }

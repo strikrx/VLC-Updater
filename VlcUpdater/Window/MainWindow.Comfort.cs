@@ -9,31 +9,24 @@ namespace VlcUpdater;
 /// <summary>Small comforts: keep the window on top, the check interval, "Reset settings" and "Stop skipping". Wiring is in MainWindow.xaml.cs.</summary>
 public sealed partial class MainWindow
 {
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-    private static extern uint SetThreadExecutionState(uint flags);
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool FlashWindow(IntPtr hwnd, bool invert);
-
     /// <summary>No sleep in the middle of a download or install.</summary>
-    private static void KeepAwake(bool on) => SetThreadExecutionState(on ? 0x80000001u : 0x80000000u);
+    private static void KeepAwake(bool on) => Native.SetThreadExecutionState(on ? 0x80000001u : 0x80000000u);
 
     /// <summary>A long job finished while you were elsewhere: flash the taskbar button.</summary>
     private void FlashIfAway(DateTime started)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        if (DateTime.Now - started > TimeSpan.FromSeconds(5) && GetForegroundWindow() != hwnd) FlashWindow(hwnd, true);
+        if (DateTime.Now - started > TimeSpan.FromSeconds(5) && Native.GetForegroundWindow() != hwnd) Native.FlashWindow(hwnd, true);
     }
 
     private void RestoreTab()
     {
-        if (_state.LastTab > 0 && _state.LastTab < Tabs.Items.Count) Tabs.SelectedItem = Tabs.Items[_state.LastTab];
+        if (_state.LastTab > 0 && _state.LastTab < NavItems.Length) Nav.SelectedItem = NavItems[_state.LastTab];
     }
 
     private void SaveWindow()
     {
-        _state.LastTab = Tabs.Items.IndexOf(Tabs.SelectedItem);
+        _state.LastTab = NavIndex();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
         {
             (_state.WindowX, _state.WindowY) = (AppWindow.Position.X, AppWindow.Position.Y);
@@ -70,8 +63,7 @@ public sealed partial class MainWindow
         if (await ShowDialogAsync(ask) != ContentDialogResult.Primary) return;
 
         var d = new AppState();
-        _state.YtDlpAutoUpdate = d.YtDlpAutoUpdate;
-        _state.WingetCheck = d.WingetCheck;
+        _state.Backdrop = d.Backdrop;
         _state.AutoUpdate = d.AutoUpdate;
         _state.LaunchAfterUpdate = d.LaunchAfterUpdate;
         _state.WaitForVlc = d.WaitForVlc;
@@ -89,7 +81,7 @@ public sealed partial class MainWindow
         StateStore.Save(_state);
 
         Settings.Load(_state);
-        ToolsTab.Load(_state);
+        ApplyBackdrop();
         RefreshHighlight();
         ApplyAccent();
         ApplyAlwaysOnTop();

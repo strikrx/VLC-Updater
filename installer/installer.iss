@@ -2,7 +2,7 @@
 ; Single source for the version: the VERSION file (MAJOR.MINOR.PATCH). MyArch is x64 or arm64.
 ; Requires Windows 11 24H2 (build 26100) or newer. 64-bit is the normal build; ARM64 only when asked for.
 #ifndef MyAppVersion
-  #define MyAppVersion "27.1"
+  #define MyAppVersion "27.2"
 #endif
 #ifndef MyArch
   #define MyArch "x64"
@@ -66,10 +66,12 @@ SetupArchitecture=x64
 WizardStyle=modern dynamic windows11 hidebevels
 WizardBackImageFile=assets\wizard-back-light.png
 WizardBackImageFileDynamicDark=assets\wizard-back.png
-WizardImageFile=
-WizardSmallImageFile=
+WizardImageFile=assets\wizard-side.png
+WizardImageFileDynamicDark=assets\wizard-side.png
+WizardSmallImageFile=assets\wizard-logo.png
+WizardSmallImageFileDynamicDark=assets\wizard-logo.png
 RedirectionGuard=yes
-WizardSizePercent=115,115
+WizardSizePercent=120,120
 ShowLanguageDialog=no
 ; No setup log: it would leave a "Setup Log ....txt" file in %TEMP% that the uninstaller can't know about.
 SetupLogging=no
@@ -86,8 +88,6 @@ ExitSetupTitle=Cancel setup
 ; Clean update: wipe the old program files first. Settings live in %LOCALAPPDATA%\VlcUpdater
 ; and VLC's config in %APPDATA%\vlc, so neither is touched by an update.
 Type: filesandordirs; Name: "{app}\*"
-; The Start menu entry was called "VLC Nightly Updater" before 7.0.0; remove it so there aren't two.
-Type: files; Name: "{autoprograms}\VLC Nightly Updater.lnk"
 
 [UninstallDelete]
 ; Uninstall removes everything: anything the app created next to itself, plus any Windows crash dumps it caused.
@@ -143,28 +143,21 @@ end;
 
 const
   Accent = $0088FF;      // VLC orange (BGR)
-  MutedDark  = $B8B4B0;
-  MutedLight = $565A60;
-
-procedure StyleLabel(L: TNewStaticText; Size: Integer; Bold: Boolean; Color: TColor);
-begin
-  L.Font.Size := Size;
-  if Bold then L.Font.Style := [fsBold] else L.Font.Style := [];
-  L.Font.Color := Color;
-end;
-
-// Segoe UI Variable ships with Windows 11 (build 26100+ is the minimum here).
-function UseVariableFont(): Boolean;
-var
-  V: TWindowsVersion;
-begin
-  GetWindowsVersionEx(V);
-  Result := V.Build >= 26100;
-end;
 
 // Windows 11 task dialog before going back to an older version. Silent installs carry on.
 function InitializeSetup(): Boolean;
+var
+  V: TWindowsVersion;
 begin
+  // From October 12, 2027 only 26H2 (build 26300) or newer. Keep in sync with AppConfig.cs.
+  GetWindowsVersionEx(V);
+  if (GetDateTimeString('yyyymmdd', #0, #0) >= '20271012') and (V.Build < 26300) then
+  begin
+    SuppressibleMsgBox('VLC Updater now needs Windows 11 26H2 or newer. Update Windows, then run this setup again.',
+      mbCriticalError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
   Mode := DetectMode();
   Result := True;
   if Mode = 3 then
@@ -174,67 +167,32 @@ begin
 end;
 
 procedure InitializeWizard();
-var
-  Muted: TColor;
 begin
-  if IsDarkInstallMode() then Muted := MutedDark else Muted := MutedLight;
-
-  // Typography: the Windows 11 UI font (Segoe UI Variable).
-  if UseVariableFont() then
-  begin
-    WizardForm.Font.Name := 'Segoe UI Variable Text';
-    WizardForm.WelcomeLabel1.Font.Name := 'Segoe UI Variable Display';
-    WizardForm.FinishedHeadingLabel.Font.Name := 'Segoe UI Variable Display';
-    WizardForm.PageNameLabel.Font.Name := 'Segoe UI Variable Display';
-  end;
-
-  // No banner: the welcome and finished text use the full width.
-  WizardForm.WizardBitmapImage.Visible := False;
-  WizardForm.WizardBitmapImage2.Visible := False;
-  WizardForm.WelcomeLabel1.Left := ScaleX(36);
-  WizardForm.WelcomeLabel2.Left := ScaleX(36);
-  WizardForm.FinishedHeadingLabel.Left := ScaleX(36);
-  WizardForm.FinishedLabel.Left := ScaleX(36);
-  WizardForm.RunList.Left := ScaleX(36);
-  WizardForm.WelcomeLabel1.Width := WizardForm.WelcomePage.Width - ScaleX(72);
-  WizardForm.WelcomeLabel2.Width := WizardForm.WelcomeLabel1.Width;
-  WizardForm.FinishedHeadingLabel.Width := WizardForm.WelcomeLabel1.Width;
-  WizardForm.FinishedLabel.Width := WizardForm.WelcomeLabel1.Width;
-
-  StyleLabel(WizardForm.WelcomeLabel1, 20, True, Accent);
-  WizardForm.WelcomeLabel1.Height := ScaleY(40);
-  WizardForm.WelcomeLabel2.Top := WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(10);
-  WizardForm.WelcomeLabel2.Height := WizardForm.WelcomePage.Height - WizardForm.WelcomeLabel2.Top - ScaleY(8);
-  WizardForm.WelcomeLabel2.Font.Size := 10;
-  WizardForm.WelcomeLabel2.Font.Color := Muted;
-
-  StyleLabel(WizardForm.FinishedHeadingLabel, 20, True, Accent);
-  WizardForm.FinishedHeadingLabel.Height := ScaleY(40);
-  WizardForm.FinishedLabel.Top := WizardForm.FinishedHeadingLabel.Top + WizardForm.FinishedHeadingLabel.Height + ScaleY(10);
-  WizardForm.FinishedLabel.Font.Size := 10;
-  WizardForm.FinishedLabel.Font.Color := Muted;
-
-  StyleLabel(WizardForm.PageNameLabel, 12, True, Accent);
+  // Segoe UI Variable is the Windows 11 UI font; every supported build has it.
+  WizardForm.Font.Name := 'Segoe UI Variable Text';
+  WizardForm.WelcomeLabel1.Font.Name := 'Segoe UI Variable Display';
+  WizardForm.FinishedHeadingLabel.Font.Name := 'Segoe UI Variable Display';
+  WizardForm.PageNameLabel.Font.Name := 'Segoe UI Variable Display';
+  WizardForm.WelcomeLabel1.Font.Size := 18;
+  WizardForm.FinishedHeadingLabel.Font.Size := 18;
+  WizardForm.PageNameLabel.Font.Color := Accent;
 
   case Mode of
     0: begin
-         WizardForm.WelcomeLabel1.Caption := 'Welcome to ' + '{#MyAppName}';
+         WizardForm.WelcomeLabel1.Caption := 'VLC Updater';
          WizardForm.WelcomeLabel2.Caption :=
-           'Keeps your VLC nightly fresh with a single click.' + #13#10 + #13#10 +
-           '    Only runs when you open it. Background update checks are off unless you turn them on.' + #13#10 + #13#10 +
-           '    Installs just for you. No admin rights needed.' + #13#10 + #13#10 +
-           '    Never touches your VLC settings.' + #13#10 + #13#10 +
-           '    Built for {#MyArchLabel} Windows 11 24H2 or newer.' + #13#10 + #13#10 + #13#10 +
-           'Setup takes a few seconds.';
+           'Keeps your VLC nightly current.' + #13#10 + #13#10 + #$2713 +
+           '  Installs just for you, no admin rights' + #13#10 + #$2713 +
+           '  Never touches your VLC settings' + #13#10 + #$2713 +
+           '  Background checks stay off unless you turn them on' + #13#10 + #$2713 +
+           '  Built for {#MyArchLabel} Windows 11';
        end;
     1: begin
          WizardForm.Caption := 'Update {#MyAppName}';
          WizardForm.WelcomeLabel1.Caption := 'Update available';
          WizardForm.WelcomeLabel2.Caption :=
-           OldVersion + '   >   ' + NewVersion + #13#10 + #13#10 +
-           'This replaces the old program files with the new ones. ' +
-           'Your updater settings and your VLC configuration are kept exactly as they are.' + #13#10 + #13#10 +
-           'It only takes a few seconds.';
+           OldVersion + '  ' + #$2192 + '  ' + NewVersion + #13#10 + #13#10 +
+           'Your updater settings and VLC configuration are kept.';
        end;
     2: begin
          WizardForm.Caption := 'Reinstall {#MyAppName}';
@@ -245,10 +203,9 @@ begin
        end;
     3: begin
          WizardForm.Caption := 'Install an older version?';
-         WizardForm.WelcomeLabel1.Caption := 'Install an older version?';
+         WizardForm.WelcomeLabel1.Caption := 'Older version';
          WizardForm.WelcomeLabel2.Caption :=
-           'Version ' + OldVersion + ' is installed, and this setup contains the older version ' +
-           NewVersion + '.' + #13#10 + #13#10 +
+           'Version ' + OldVersion + ' is installed. This setup contains ' + NewVersion + '.' + #13#10 + #13#10 +
            'Continuing will replace it. Your settings are kept.';
        end;
   end;
@@ -314,22 +271,8 @@ begin
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, 0, 0);
 end;
 
-// ---------- one-time cleanup of the names used before the rename to "VLC Updater" ----------
-// The old scheduled task and registry keys would otherwise point at an exe that no longer exists.
-// (The app moves the old %LOCALAPPDATA%\VlcNightlyUpdater settings folder itself on first start.)
-procedure RemoveLegacyNames();
-var
-  Code: Integer;
-begin
-  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "VlcNightlyUpdater Background Check" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\AppUserModelId\StrikerXR.VlcNightlyUpdater');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\vlcnightlyupdater');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\StrikerXR.VlcNightlyUpdater');
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssInstall then RemoveLegacyNames();
   if CurStep = ssPostInstall then RefreshIconCache();
 end;
 

@@ -13,7 +13,7 @@ public sealed class ActivityEntry
 /// <summary>
 /// The activity log: the last few settled status lines (up to date, installed, a problem), newest first, in
 /// activity.json next to state.json. It keeps problems visible after the window was closed. Shown in the Builds tab
-/// (Views/BuildsPanel.xaml.cs). Lines come from MainWindow.Activity.cs; the list size is AppConfig.ActivityKeep.
+/// (Views/BuildsPanel.xaml.cs). Lines come from MainWindow.Ui.cs; the list size is AppConfig.ActivityKeep.
 /// </summary>
 public static class ActivityLog
 {

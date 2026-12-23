@@ -12,7 +12,13 @@ namespace VlcUpdater.Services;
 /// <param name="PublishedAt">When the release was published (shown in the update banner).</param>
 /// <param name="SizeBytes">Size of the setup for THIS CPU type, or 0 if GitHub didn't say.</param>
 public sealed record SelfUpdateInfo(Version Version, string InstallerName, string InstallerUrl, string Sha256, bool PreRelease,
-    string Notes = "", string PageUrl = "", string Tag = "", DateTimeOffset? PublishedAt = null, long SizeBytes = 0);
+    string Notes = "", string PageUrl = "", string Tag = "", DateTimeOffset? PublishedAt = null, long SizeBytes = 0,
+    ReleaseFlags Flags = ReleaseFlags.None);
+
+/// <param name="Update">The newest release above this build, or null.</param>
+/// <param name="Required">Highest newer release marked forced, or null.</param>
+/// <param name="ResetDue">A release between the last data reset and this build was marked #clear#.</param>
+public sealed record UpdateCheck(SelfUpdateInfo? Update, Version? Required = null, bool RequiredManual = false, bool ResetDue = false);
 
 /// <summary>
 /// Updates this app from its own GitHub Releases. Each release carries one setup per CPU type plus a
@@ -48,38 +54,45 @@ public static class SelfUpdater
         catch { return false; }
     }
 
-    /// <summary>Returns the newer release for this CPU type, or null if we're current / nothing usable is published.</summary>
-    public static async Task<SelfUpdateInfo?> CheckAsync(bool allowPreRelease, CancellationToken ct)
+    /// <summary>
+    /// Looks at recent releases. Tags count across EVERY release between this build and the newest, so skipping a
+    /// version never skips its #force#, #manual# or #clear#.
+    /// </summary>
+    public static async Task<UpdateCheck> CheckAsync(bool allowPreRelease, Version dataVersion, CancellationToken ct)
     {
-        var url = allowPreRelease ? $"{Api}?per_page={AppConfig.ReleasesToScan}" : $"{Api}/latest";
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{Api}?per_page={AppConfig.ReleasesToScan}");
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
 
         using var resp = await Net.Http.SendAsync(req, ct).ConfigureAwait(false);
-        if (resp.StatusCode == HttpStatusCode.NotFound) return null; // no releases yet
+        if (resp.StatusCode == HttpStatusCode.NotFound) return new UpdateCheck(null); // no releases yet
         if (IsRateLimited(resp)) throw new RateLimitedException(ResetAt(resp));
         resp.EnsureSuccessStatusCode();
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-        var releases = doc.RootElement.ValueKind == JsonValueKind.Array
-            ? doc.RootElement.EnumerateArray().ToList()
-            : new List<JsonElement> { doc.RootElement };
-
-        // Newest version first. The first one that is newer than us AND has a usable setup wins.
-        var ranked = releases
+        var published = doc.RootElement.EnumerateArray()
             .Where(r => !Flag(r, "draft"))
-            .Select(r => (Release: r, Version: ParseTag(r)))
+            .Select(r => (Release: r, Version: ParseTag(r), Flags: ReleaseTags.Parse(Text(r, "body"))))
             .Where(x => x.Version is not null)
             .OrderByDescending(x => x.Version)
             .ToList();
 
-        foreach (var (release, version) in ranked)
+        var resetDue = published.Any(x => x.Version > dataVersion && x.Version <= Net.CurrentVersion
+                                          && x.Flags.HasFlag(ReleaseFlags.Clear));
+
+        var newer = published
+            .Where(x => x.Version > Net.CurrentVersion && (allowPreRelease || !Flag(x.Release, "prerelease")))
+            .ToList();
+        var flags = newer.Aggregate(ReleaseFlags.None, (all, x) => all | x.Flags);
+        var required = newer.FirstOrDefault(x => x.Flags.HasFlag(ReleaseFlags.Force)).Version;
+        var manual = flags.HasFlag(ReleaseFlags.Manual);
+
+        SelfUpdateInfo? update = null;
+        foreach (var x in newer)
         {
-            if (version! <= Net.CurrentVersion) return null; // nothing newer than what's running
-            var info = await ReadReleaseAsync(release, version!, ct).ConfigureAwait(false);
-            if (info is not null) return info;               // else try the next newest (e.g. ARM64 setup missing)
+            update = await ReadReleaseAsync(x.Release, x.Version!, flags, ct).ConfigureAwait(false);
+            if (update is not null) break; // else try the next newest (e.g. ARM64 setup missing)
         }
-        return null;
+        return new UpdateCheck(update, required, manual, resetDue);
     }
 
     /// <summary>GitHub answers 403/429 with "x-ratelimit-remaining: 0" when the hourly budget is gone.</summary>
@@ -122,7 +135,8 @@ public static class SelfUpdater
     private static DateTimeOffset? Stamp(JsonElement release) =>
         DateTimeOffset.TryParse(Text(release, "published_at"), out var d) ? d : null;
 
-    private static async Task<SelfUpdateInfo?> ReadReleaseAsync(JsonElement release, Version version, CancellationToken ct)
+    private static async Task<SelfUpdateInfo?> ReadReleaseAsync(JsonElement release, Version version,
+        ReleaseFlags flags, CancellationToken ct)
     {
         var arch = ArchInfo.ProcessArch.Key();
         string? exeName = null, exeUrl = null, sumsUrl = null;
@@ -138,16 +152,22 @@ public static class SelfUpdater
             else if (name.Equals(AppConfig.ChecksumFile, StringComparison.OrdinalIgnoreCase))
                 sumsUrl = url;
         }
+        var page = Text(release, "html_url") is { Length: > 0 } link ? link : AppConfig.RepoUrl + "/releases";
+        var notes = ReleaseNotes.FromReleaseBody(Text(release, "body"));
+
+        // #manual#: nothing is downloaded, so no setup or checksum is needed.
+        if (flags.HasFlag(ReleaseFlags.Manual))
+            return new SelfUpdateInfo(version, "", "", "", Flag(release, "prerelease"), notes, page,
+                Text(release, "tag_name"), Stamp(release), 0, flags);
+
         if (exeName is null || exeUrl is null || sumsUrl is null) return null;
 
         // No checksum, no automatic install.
         var sha = Net.FindChecksum(await Net.GetTextAsync(sumsUrl, ct).ConfigureAwait(false), exeName);
         return string.IsNullOrEmpty(sha)
             ? null
-            : new SelfUpdateInfo(version, exeName, exeUrl, sha, Flag(release, "prerelease"),
-                ReleaseNotes.FromReleaseBody(Text(release, "body")),
-                Text(release, "html_url") is { Length: > 0 } page ? page : AppConfig.RepoUrl + "/releases",
-                Text(release, "tag_name"), Stamp(release), size);
+            : new SelfUpdateInfo(version, exeName, exeUrl, sha, Flag(release, "prerelease"), notes, page,
+                Text(release, "tag_name"), Stamp(release), size, flags);
     }
 
     /// <summary>The setup for this release if an earlier run (or the background check) already fetched it and it still matches.</summary>

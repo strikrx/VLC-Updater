@@ -38,6 +38,8 @@ public sealed partial class SettingsPanel : UserControl
     public event EventHandler? BackgroundCheckNowRequested;
 
     public event EventHandler? HighlightChanged;
+    public event EventHandler? BackdropChanged;
+    public event EventHandler? SetupRequested;
     public event EventHandler? RebuildCacheRequested;
 
     public SettingsPanel()
@@ -91,6 +93,7 @@ public sealed partial class SettingsPanel : UserControl
         BuildIntervalPicker();
         BuildArchPicker();
         BuildAccentRow();
+        BuildBackdropPicker();
         BuildCachePicker();
         BuildPausePicker();
         BuildBackgroundPicker();
@@ -110,12 +113,33 @@ public sealed partial class SettingsPanel : UserControl
         PausePicker.IsEnabled = !busy;
         IntervalPicker.IsEnabled = !busy;
         ResetLink.IsEnabled = !busy;
+        SetupLink.IsEnabled = !busy;
         Admin.SetBusy(busy);
         foreach (var b in _accentButtons) b.IsEnabled = !busy;
         SetBackgroundBusy(busy);
     }
 
     private void ResetLink_Click(object sender, RoutedEventArgs e) => ResetRequested?.Invoke(this, EventArgs.Empty);
+
+    private void SetupLink_Click(object sender, RoutedEventArgs e) => SetupRequested?.Invoke(this, EventArgs.Empty);
+
+    // ---------- window background ----------
+
+    private void BuildBackdropPicker()
+    {
+        BackdropPicker.Items.Clear();
+        foreach (var (key, name) in new[] { ("black", "Black (OLED)"), ("mica", "Mica"), ("acrylic", "Acrylic") })
+            BackdropPicker.Items.Add(new ComboBoxItem { Content = name, Tag = key });
+        var items = BackdropPicker.Items.OfType<ComboBoxItem>().ToList();
+        BackdropPicker.SelectedItem = items.FirstOrDefault(i => (string)i.Tag == _state.Backdrop) ?? items[0];
+    }
+
+    private void BackdropPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || BackdropPicker.SelectedItem is not ComboBoxItem { Tag: string key }) return;
+        Save(s => s.Backdrop = key);
+        BackdropChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     // ---------- check interval ----------
 

@@ -22,7 +22,8 @@ public partial class App : Application
         if (BackgroundCheck.IsBackgroundRun(Environment.GetCommandLineArgs()))
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(AppConfig.BackgroundMaxMinutes));
-            try { await BackgroundRun.RunAsync(notify: true, cts.Token); }
+            // A pending #clear# waits for the window.
+            try { if (!DataReset.IsDue(StateStore.Load())) await BackgroundRun.RunAsync(notify: true, cts.Token); }
             catch { /* offline, rate-limited, too slow ...: try again next time */ }
             finally { Environment.Exit(0); }
             return;
@@ -55,6 +56,7 @@ public partial class App : Application
             return;
         }
 
+        DataReset.RunIfDue();
         _window = new MainWindow();
         _window.Activate();
     }

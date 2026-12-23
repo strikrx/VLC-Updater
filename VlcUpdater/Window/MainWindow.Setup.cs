@@ -14,14 +14,11 @@ public sealed partial class MainWindow
         var launch = Switch("Open VLC after an update", _state.LaunchAfterUpdate);
         var background = Switch("Notify me about new nightlies in the background", _state.BackgroundCheck);
         var self = Switch("Keep VLC Updater itself up to date", _state.AutoUpdateSelf);
-        var ytdlp = Switch("Update yt-dlp on every start (if installed)", _state.YtDlpAutoUpdate);
-        var winget = Switch("Ask about winget app upgrades on start", _state.WingetCheck);
-
         (string Title, string Text, ToggleSwitch[] Switches)[] pages =
         [
             ("Welcome to VLC Updater", "A few quick choices. Everything can be changed later in Settings.", []),
             ("VLC updates", "How should new nightlies be handled?", [auto, launch, background]),
-            ("Extras", "Optional tools. winget is off unless you turn it on.", [self, ytdlp, winget]),
+            ("This updater", "Should VLC Updater keep itself up to date?", [self]),
             ("All set", "Press Finish to save and check for the latest VLC nightly.", [])
         ];
 
@@ -55,12 +52,9 @@ public sealed partial class MainWindow
             _state.LaunchAfterUpdate = launch.IsOn;
             _state.BackgroundCheck = background.IsOn;
             _state.AutoUpdateSelf = self.IsOn;
-            _state.YtDlpAutoUpdate = ytdlp.IsOn;
-            _state.WingetCheck = winget.IsOn;
         }
         StateStore.Save(_state);
         Settings.Load(_state);
-        ToolsTab.Load(_state);
         if (backgroundChanged) await ApplyBackgroundSwitchAsync(_state.BackgroundCheck);
     }
 }

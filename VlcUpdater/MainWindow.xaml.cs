@@ -9,20 +9,8 @@ namespace VlcUpdater;
 
 /// <summary>
 /// The window's state and wiring. The actual work is split by topic, one file each:
-///   MainWindow.Chrome.cs      title bar, backdrop, icon, size
-///   MainWindow.Check.cs       "check for updates" flow
-///   MainWindow.Install.cs     download + install flow, progress
-///   MainWindow.SelfUpdate.cs  updating this updater (banner, notes, install)
-///   MainWindow.Background.cs  the optional background check (task sync, "run a check now")
-///   MainWindow.Vlc.cs         closing/reopening VLC, dialogs
-///   MainWindow.Changes.cs     the "commits since" tab and behind-count tile
-///   MainWindow.Undo.cs        "Undo last update"
-///   MainWindow.FirstRun.cs    the first-run "Is this the latest nightly?" question
-///   MainWindow.Comfort.cs     keep on top, check interval, reset settings, un-skip
-///   MainWindow.Activity.cs    the activity log (Builds tab)
-///   MainWindow.Dialogs.cs     one dialog at a time
-///   MainWindow.Highlight.cs   changed digits on the tiles
-///   MainWindow.Admin.cs       administrator-only tools
+///   One topic per file in Window/: Chrome, Check, Install, SelfUpdate, Gate, Background, Vlc, Changes,
+///   Undo, FirstRun, Setup, Comfort, Admin, Snow, Ui (dialogs, activity, highlighting).
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -49,10 +37,10 @@ public sealed partial class MainWindow : Window
         Title = AppConfig.AppName;
         SetupWindow();
         ApplyAccent();
+        ApplyBackdrop();
 
         _state.CacheKeep = Math.Clamp(_state.CacheKeep, AppConfig.CacheKeepChoices.Min(), AppConfig.CacheKeepChoices.Max());
         Settings.Load(_state);
-        ToolsTab.Load(_state);
         SelfUpdater.CleanupStale();
         Builds.Refresh();
         Builds.SetHistory(_state.History);
@@ -65,8 +53,14 @@ public sealed partial class MainWindow : Window
         ApplyAlwaysOnTop();
         RestoreTab();
         StartSnow();
-        VersionText.Text = Net.CurrentVersion.ToString();
-        AdminBadge.Visibility = Elevation.IsElevated ? Visibility.Visible : Visibility.Collapsed;
+        AppTitleBar.Subtitle = Format.Join(Net.CurrentVersion.ToString(), Elevation.IsElevated ? "Admin" : null);
+        ShowSupportNotice();
+        Gate.PrimaryClicked += async (_, _) => await UpdateFromGateAsync();
+        Gate.CloseClicked += (_, _) => Close();
+        Settings.BackdropChanged += (_, _) => ApplyBackdrop();
+        Settings.SetupRequested += async (_, _) => { if (!_busy) await RunSetupAsync(); };
+        if (DataReset.Happened) Notice.Message = Strings.DataWasReset;
+        if (DataReset.Happened) Notice.IsOpen = true;
 
         // wiring: views raise events, this file decides what they mean
         Status.CancelClicked += (_, _) => _opCts?.Cancel();
@@ -118,11 +112,6 @@ public sealed partial class MainWindow : Window
             await RunGuardedAsync(() => InstallFolderAsync(folder));
         };
 
-        ToolsTab.YtDlpNowRequested += async (_, _) => await UpdateYtDlpAsync(manual: true);
-        ToolsTab.WingetNowRequested += async (_, _) => await CheckWingetAsync(manual: true);
-        ToolsTab.ChannelRequested += async (_, c) => await SwitchChannelAsync(c);
-        ToolsTab.SetupRequested += async (_, _) => { if (!_busy) await RunSetupAsync(); };
-
         ThemeService.ListenToSystemAccent(() =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -156,9 +145,11 @@ public sealed partial class MainWindow : Window
         {
             if (_started) return;
             _started = true;
-            await ShowJustUpdatedAsync(); // after an update: what changed (once)
-            if (!_state.SetupDone) await RunSetupAsync();
-            var ytdlp = UpdateYtDlpAsync(); // runs beside the VLC check
+            if (!RefreshGate()) // a forced update skips every other dialog
+            {
+                await ShowJustUpdatedAsync(); // after an update: what changed (once)
+                if (!_state.SetupDone) await RunSetupAsync();
+            }
             await RunGuardedAsync(CheckFlowAsync);
 
             // Opened by the notification's "Update now" button: go straight on to the install (it still asks about
@@ -166,8 +157,6 @@ public sealed partial class MainWindow : Window
             if (LaunchIntent.Current.Kind == IntentKind.Update && _pending is { } waiting && !_pendingIsSwitch)
                 await RunGuardedAsync(() => InstallBuildAsync(waiting));
             LaunchIntent.Current = LaunchIntent.None;
-            await ytdlp;
-            await CheckWingetAsync();
         };
     }
 
@@ -189,14 +178,26 @@ public sealed partial class MainWindow : Window
         Status.RefreshTheme();
     }
 
-    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (Changes is null || Settings is null || Builds is null || ToolsTab is null) return; // fires once while the XAML loads
-        var i = sender.Items.IndexOf(sender.SelectedItem);
-        Changes.Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Settings.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
-        ToolsTab.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed;
-        Builds.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
+        if (Home is null || Builds is null || Settings is null) return; // fires once while the XAML loads
+        var i = NavIndex();
+        Home.Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Builds.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
+        Settings.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private object[] NavItems => [.. Nav.MenuItems, .. Nav.FooterMenuItems];
+    private int NavIndex() => Array.IndexOf(NavItems, Nav.SelectedItem);
+    private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
+
+    private void ShowSupportNotice()
+    {
+        if (AppConfig.Is24H2Dropped || Environment.OSVersion.Version.Build >= AppConfig.Build26H2) return;
+        Notice.Severity = InfoBarSeverity.Warning;
+        Notice.Title = Strings.SupportEndingTitle;
+        Notice.Message = Strings.SupportEndingDetail;
+        Notice.IsOpen = true;
     }
 
     private void SetBusy(bool busy)

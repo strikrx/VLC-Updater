@@ -15,9 +15,16 @@ public static class AppConfig
     public const string RepoUrl = "https://github.com/" + Repo;
 
     // ---- window (in DIPs; shrunk automatically on small screens) ----
-    public const int WindowWidth = 680;
-    public const int WindowHeight = 800;
-    public const int MinWindowsBuild = 26100; // Windows 11 24H2 or newer
+    public const int WindowWidth = 920;
+    public const int WindowHeight = 760;
+    public const int WindowMinWidth = 560;
+    public const int WindowMinHeight = 600;
+    // ---- supported Windows. KEEP IN SYNC with installer.iss [Code] ----
+    public const int Build24H2 = 26100;
+    public const int Build26H2 = 26300;
+    public static readonly DateOnly Drop24H2 = new(2027, 10, 12); // from this day: 26H2 or newer only
+    public static bool Is24H2Dropped => DateOnly.FromDateTime(DateTime.Now) >= Drop24H2;
+    public static int MinWindowsBuild => Is24H2Dropped ? Build26H2 : Build24H2;
 
     // ---- VLC nightly channels (edit here if VideoLAN renames one) ----
     // VLC 4.0 nightly builds, one folder per CPU type. The first folder that lists builds wins; later ones are
@@ -39,7 +46,7 @@ public static class AppConfig
     // ---- updating this updater (GitHub Releases) ----
     public const string UpdaterAssetPrefix = "VlcUpdater-Setup-";
     public const string ChecksumFile = "SHA256SUMS.txt";
-    public const int ReleasesToScan = 15; // used when pre-releases are allowed
+    public const int ReleasesToScan = 30; // recent releases searched for updates and tags
     public const int HistoryKeep = 20;    // installs remembered for the Builds tab
 
     // ---- downloads and cache ----

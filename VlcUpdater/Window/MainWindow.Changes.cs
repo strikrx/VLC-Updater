@@ -29,6 +29,12 @@ public sealed partial class MainWindow
         return null;
     }
 
+    private void SetBadge(int count)
+    {
+        BehindBadge.Value = count;
+        BehindBadge.Visibility = count > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    }
+
     private async Task RefreshChangesAsync()
     {
         var range = CurrentRange();
@@ -36,6 +42,7 @@ public sealed partial class MainWindow
         {
             _changesKey = null;
             Changes.ShowNone();
+            SetBadge(0);
             if (_state.InstalledBuild is not null && _latest is not null) Tiles.SetBehind("0", Strings.BehindNone);
             else Tiles.SetBehind("\u2014", "");
             return;
@@ -54,6 +61,7 @@ public sealed partial class MainWindow
             if (_closed || key != _changesKey) return; // window closed, or a newer range replaced this one
 
             Changes.Show(range, log);
+            SetBadge(range.Pending ? log.Total : 0);
             Tiles.SetBehind(range.Pending ? log.Total.ToString() : "0", range.Pending ? Strings.BehindCaption : Strings.BehindNone);
         }
         catch (OperationCanceledException) when (_closed) { }

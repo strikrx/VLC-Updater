@@ -16,7 +16,7 @@ public static class ReleaseNotes
     {
         if (string.IsNullOrWhiteSpace(body)) return "";
         var cut = body.IndexOf(EndMarker, StringComparison.Ordinal);
-        return (cut >= 0 ? body[..cut] : body).Trim();
+        return ReleaseTags.Strip(cut >= 0 ? body[..cut] : body);
     }
 
     /// <summary>The CHANGELOG.md that shipped with this copy, or "" if it is missing.</summary>
@@ -25,7 +25,7 @@ public static class ReleaseNotes
         try
         {
             var path = Path.Combine(AppContext.BaseDirectory, "CHANGELOG.md");
-            return File.Exists(path) ? File.ReadAllText(path).Trim() : "";
+            return File.Exists(path) ? ReleaseTags.Strip(File.ReadAllText(path)) : "";
         }
         catch { return ""; }
     }
