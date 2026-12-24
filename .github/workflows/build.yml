@@ -20,9 +20,9 @@ on:
           - "Draft pre-release"
           - "Test build (publishes nothing)"
       arm64:
-        description: "Also build the ARM64 installer? Leave off unless you need it."
+        description: "Build ARM64"
         type: boolean
-        default: false
+        default: true
       notes:
         description: "Anything extra to say in the release notes? (optional)"
         type: string
