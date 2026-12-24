@@ -2,7 +2,7 @@
 ; Single source for the version: the VERSION file (MAJOR.MINOR.PATCH). MyArch is x64 or arm64.
 ; Requires Windows 11 24H2 (build 26100) or newer. 64-bit is the normal build; ARM64 only when asked for.
 #ifndef MyAppVersion
-  #define MyAppVersion "27.2"
+  #define MyAppVersion "27.2.1"
 #endif
 #ifndef MyArch
   #define MyArch "x64"
