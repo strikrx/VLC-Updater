@@ -56,10 +56,10 @@ on:
         type: boolean
         default: false
 
-# Runs queue up one at a time and are never cancelled half-way.
+# Release runs queue up one at a time and are never cancelled half-way. A newer push to a PR replaces its old check.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege by default; the jobs that need more ask for it themselves.
 permissions:
@@ -326,7 +326,8 @@ jobs:
           New-Item -ItemType Directory -Force $dir, dist | Out-Null
           Copy-Item publish\* $dir -Recurse -Force
           New-Item -ItemType File "$dir\portable.flag" -Force | Out-Null
-          Compress-Archive -Path $dir -DestinationPath "dist\VlcUpdater-Portable-$env:APP_VERSION-${{ matrix.arch }}.zip" -Force
+          # 7-Zip (preinstalled on the runner) is multi-threaded; Compress-Archive is not.
+          7z a -tzip -bso0 -bsp0 "dist\VlcUpdater-Portable-$env:APP_VERSION-${{ matrix.arch }}.zip" ".\$dir"
 
       - uses: actions/upload-artifact@main
         with:
@@ -421,14 +422,22 @@ jobs:
           [[ "$MANUAL" == "true" ]] && tags+="#manual$f# "
           [[ "$CLEAR" == "true" ]] && tags+="#clear$f# "
           [[ -z "$tags" && -n "$f" ]] && tags="#force#"
-          echo "${tags% }" > tags.txt
           # On a second line: older apps ignore a whole line that has a tag they don't know.
           extra=""
           [[ "$SECURITY" == "true" ]] && extra+="#security$f# "
           [[ "$QUIET" == "true" ]] && extra+="#quiet$f# "
           [[ "$NOTES" == "true" ]] && extra+="#notes$f# "
           [[ "$RECACHE" == "true" ]] && extra+="#recache$f# "
-          if [[ -n "$extra" ]]; then echo "${extra% }" >> tags.txt; fi
+          # Hide the tags in an HTML comment. The markers need their own lines: a tag only counts on a line of tags alone.
+          : > tags.txt
+          if [[ -n "$tags$extra" ]]; then
+            {
+              echo "<!--"
+              if [[ -n "$tags" ]]; then echo "${tags% }"; fi
+              if [[ -n "$extra" ]]; then echo "${extra% }"; fi
+              echo "-->"
+            } > tags.txt
+          fi
           {
             # The app's "What's new" shows everything above the end marker, so the changelog goes first.
             cat CHANGELOG.md
@@ -450,8 +459,7 @@ jobs:
             echo ""
             echo "Portable: unzip \`VlcUpdater-Portable-$APP_VERSION-x64.zip\` (or \`arm64\`) anywhere you can write to, then run VlcUpdater.exe."
             echo ""
-            cat tags.txt
-            echo ""
+            if [[ -s tags.txt ]]; then cat tags.txt; echo ""; fi
             echo "### What's changed"
           } > notes.md
 
