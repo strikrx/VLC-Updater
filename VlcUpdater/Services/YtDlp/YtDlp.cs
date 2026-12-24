@@ -283,10 +283,8 @@ public static partial class YtDlp
         return (await output.ConfigureAwait(false) + "\n" + await error.ConfigureAwait(false)).Trim();
     }
 
-    /// <summary>
-    /// PATH is rebuilt from the registry too, so yt-dlp sees an FFmpeg or Deno installed while this app was open.
-    /// </summary>
-    private static ProcessStartInfo StartInfo(string exe)
+    /// <summary>Runs one download and reports progress until it finishes or is cancelled.</summary>
+    public static async Task<DownloadResult> DownloadAsync(string exe, DownloadRequest request, IProgress<YtDlpProgress> progress, CancellationToken ct)
     {
         var info = StartInfo(exe);
         foreach (var arg in BuildArgs(request)) info.ArgumentList.Add(arg);
@@ -318,6 +316,26 @@ public static partial class YtDlp
         ct.ThrowIfCancellationRequested();
         // 101: stopped on purpose by --max-downloads or --break-on-existing.
         return new(p.ExitCode is 0 or 101, file, count, error);
+    }
+
+    /// <summary>
+    /// PATH is rebuilt from the registry too, so yt-dlp sees an FFmpeg or Deno installed while this app was open.
+    /// </summary>
+    private static ProcessStartInfo StartInfo(string exe)
+    {
+        var info = new ProcessStartInfo(exe)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+        };
+        var paths = new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }
+            .SelectMany(scope => (Environment.GetEnvironmentVariable("PATH", scope) ?? "")
+                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(dir => dir.Trim('"'))
+            .Where(dir => dir.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        info.Environment["PATH"] = string.Join(Path.PathSeparator, paths);
+        return info;
     }
 
     /// <summary>"yt-dlp -U": stays on whatever channel is installed.</summary>
