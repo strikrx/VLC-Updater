@@ -98,7 +98,7 @@ public static class BackgroundRun
         // A newer nightly exists. With automatic installs on (and not paused) fetch it now, so "Update now" is
         // instant. Never a skipped build, and never anything else.
         var preCached = false;
-        if (!state.IsAutoUpdatePaused() && state.SkippedBuild != latest.Folder)
+        if (state.CacheInstallers && !state.IsAutoUpdatePaused() && state.SkippedBuild != latest.Folder)
         {
             try
             {

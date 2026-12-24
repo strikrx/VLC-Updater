@@ -20,8 +20,8 @@ public static class ThemeService
 
     public static readonly IReadOnlyList<AccentOption> Options = new[]
     {
-        new AccentOption("orange", "Orange (VLC default)", BrandOrange, BrandOrange),
         new AccentOption("system", "Windows accent", Colors.Transparent, GetSystemAccentColor()),
+        new AccentOption("orange", "Orange (VLC)", BrandOrange, BrandOrange),
         new AccentOption("blue", "Blue", Color.FromArgb(0xFF, 0x00, 0x78, 0xD4), Color.FromArgb(0xFF, 0x00, 0x78, 0xD4)),
         new AccentOption("teal", "Teal", Color.FromArgb(0xFF, 0x00, 0x82, 0x72), Color.FromArgb(0xFF, 0x00, 0x82, 0x72)),
         new AccentOption("green", "Green", Color.FromArgb(0xFF, 0x10, 0x7C, 0x41), Color.FromArgb(0xFF, 0x10, 0x7C, 0x41)),

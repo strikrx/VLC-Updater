@@ -4,7 +4,7 @@
     VnuHero   the status card surface (one size up, its own padding)
     VnuHeadline  the biggest text on the page (status card)
     VnuLabel  small muted caption (section labels, hints, meta lines)
-    VnuMono   monospace value (build numbers)
+    VnuNumber build numbers: the normal UI font with even-width digits
     VnuDivider thin separator line between rows in a card
     VnuSectionTitle  heading above a group of cards
     VnuIconChip      tinted rounded square that holds a glyph (tiles, settings rows)
@@ -45,8 +45,9 @@
         <Setter Property="Opacity" Value="{StaticResource VnuSubtleOpacity}" />
     </Style>
 
-    <Style x:Key="VnuMono" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Consolas" />
+    <Style x:Key="VnuNumber" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
         <Setter Property="FontSize" Value="16" />
     </Style>
 

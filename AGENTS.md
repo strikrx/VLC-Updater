@@ -10,7 +10,8 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 * **Safety first, the rest is flexible.** The few rules that protect users or the release are marked **(keep)**. Everything else is a preference.
 * **(keep) Launch links are untrusted input.** Anything can open `vlcupdater:...`. `LaunchIntent` accepts only known actions and a build
   name like `yyyyMMdd-HHmm`; a link should never do more than the app would do when opened normally.
-* **(keep) Undo needs the previous installer.** Keep `AppConfig.CacheKeepChoices` at 2 or more and let `PruneCache` protect the current and previous build.
+* **(keep) Saving installers is off by default.** When it is on, keep `AppConfig.CacheKeepChoices` at 2 or more and let `PruneCache` protect the current and previous build. When off, Undo downloads again.
+* **(keep) Installers are pinned** (`InstallerCache.PinAsync`) from the last hash check until they have run. Don't launch one without it.
 * **(keep) Installer sync:** names in `Config/AppConfig.cs` marked "keep in sync with installer.iss" (task name, AUMID, uninstall key) must match `installer/installer.iss`.
   The `AppId` GUID and the AUMID never change, or old installs and notifications break.
 * **(keep) VLC settings:** don't touch `%APPDATA%\vlc` from code.
@@ -73,7 +74,7 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 | Change "Pause automatic installs"             | `Services/App/AppState.cs` (`AutoUpdatePausedUntil`), `Window/MainWindow.Check.cs`, `Views/SettingsPanel.xaml(.cs)`, `Window/MainWindow.Chrome.cs` (reset); choices in `AppConfig.PauseChoiceDays` |
 | Change the background check's etiquette (snooze, one toast) | `Services/Background/BackgroundCheck.cs` (snooze), `Services/Background/BackgroundRun.cs` (`Announce`), `AppConfig.Background*` |
 | Change keep-on-top, check interval, reset settings, stop skipping | `Window/MainWindow.Chrome.cs`, `Views/SettingsPanel.xaml(.cs)`, `Views/BuildsPanel.xaml(.cs)` |
-| Change how many installers are cached         | `AppConfig.CacheKeepChoices`, `Views/SettingsPanel.xaml(.cs)`, `Window/MainWindow.Install.cs` (`PruneCache`) |
+| Change how many installers are cached         | `AppConfig.CacheKeepChoices`, `Views/BuildsPanel.xaml(.cs)`, `Window/MainWindow.Install.cs` (`PruneCache`) |
 
 ## 3. Structure (guidelines, keep it cheap for the next agent)
 * **(keep) Fewer than 100 files** in the repository. Add to an existing file before creating a small one.
@@ -100,7 +101,7 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 **Feel:** calm, dark-friendly Windows 11 utility. Native controls, one warm accent, generous space, no decoration that doesn't carry information.
 
 **Color** (all in `Theme/Tokens.xaml`; avoid hard-coding)
-* Brand orange `#FF8800` = the only accent: progress bar, working/download icon, title badge, primary button (system accent button).
+* One accent, the Windows accent by default (orange `#FF8800` is a choice) =: progress bar, working/download icon, title badge, primary button (system accent button).
 * Phases: working/download = orange, good = green `#6CCB5F`, warn = yellow `#FCE100`, bad = red `#FF6B6B`. The badge behind the icon uses the same color at 20% (`…TintBrush`).
 * The window is flat OLED black (`VnuWindowBackgroundBrush`, set on the root grid) and the app is always dark (`RequestedTheme="Dark"` in `App.xaml`). Black is the default; Mica and Acrylic are opt-in (Mica shifts shade when focus changes). Cards and controls take their fills from Windows theme resources (`CardBackgroundFillColorDefaultBrush`, etc.).
 
@@ -110,7 +111,7 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 * Window 920×760 DIP, resizable and maximizable (snap layouts); never taller than the screen.
 
 **Type**
-* Headline: `SubtitleTextBlockStyle`. Body: default. Meta/hints: `VnuLabel` (12px, 60% opacity). Build numbers: `VnuMono` (Consolas 16).
+* Headline: `SubtitleTextBlockStyle`. Body: default. Meta/hints: `VnuLabel` (12px, 60% opacity). Build numbers: `VnuNumber` (Segoe UI Variable, even-width digits).
 * Section labels in tiles are UPPERCASE `VnuLabel`; everything else is sentence case. Use `…` (not `...`) and `→` for "from → to". Join meta with ` · ` (`Format.Join`).
 
 **Layout**

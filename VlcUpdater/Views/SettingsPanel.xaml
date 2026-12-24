@@ -23,7 +23,6 @@
                     <ComboBox x:Name="PausePicker" Header="Pause automatic installs" HorizontalAlignment="Stretch" SelectionChanged="PausePicker_SelectionChanged" />
                     <TextBlock x:Name="PauseHintText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
                     <ComboBox x:Name="IntervalPicker" Header="Check while this window is open" HorizontalAlignment="Stretch" SelectionChanged="IntervalPicker_SelectionChanged" />
-                    <ComboBox x:Name="CachePicker" Header="Installers kept for rollback and undo" HorizontalAlignment="Stretch" SelectionChanged="CachePicker_SelectionChanged" />
                     <StackPanel x:Name="ArchCard" Visibility="Collapsed">
                         <ComboBox x:Name="ArchPicker" Header="VLC build" HorizontalAlignment="Stretch" SelectionChanged="ArchPicker_SelectionChanged" />
                     </StackPanel>
@@ -35,15 +34,20 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <FontIcon Glyph="&#xE777;" Foreground="{StaticResource VnuBrandBrush}" />
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="This updater" />
-                            <TextBlock Text="Updates to VLC Updater itself" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
+                            <TextBlock Text="Updater" />
+                            <TextBlock Text="Keeping VLC Updater itself current" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                 </Expander.Header>
                 <StackPanel Spacing="12">
-                    <v:ToggleRow x:Name="SelfRow" Glyph="&#xE777;" Title="Keep this updater up to date" Hint="Required updates install even when this is off." />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="VersionText" VerticalAlignment="Center" />
+                        <Button x:Name="CheckUpdaterButton" Grid.Column="1" Content="Check for updates" Click="CheckUpdaterButton_Click" />
+                    </Grid>
+                    <v:ToggleRow x:Name="SelfRow" Glyph="&#xE777;" Title="Update the Updater automatically" Hint="Required updates install even when this is off." />
                     <v:ToggleRow x:Name="WhatsNewRow" Glyph="&#xE789;" Title="Show what's new when it updates" />
-                    <v:ToggleRow x:Name="PreRow" Glyph="&#xE7C1;" Title="Include pre-releases" Hint="Updater only." />
+                    <v:ToggleRow x:Name="PreRow" Glyph="&#xE7C1;" Title="Include pre-releases" Hint="Updater only. VLC is not affected." />
                 </StackPanel>
             </Expander>
             <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
@@ -108,13 +112,25 @@
             <v:AdminCard x:Name="Admin" />
 
             <TextBlock x:Name="ModeText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" Margin="4,8,0,0" />
-            <StackPanel Orientation="Horizontal" Spacing="4">
-                <HyperlinkButton x:Name="WhatsNewLink" Content="What's new" Click="WhatsNewLink_Click" />
-                <HyperlinkButton x:Name="RepoLink" Content="GitHub" />
-                <HyperlinkButton x:Name="ReleasesLink" Content="Releases" />
-                <HyperlinkButton x:Name="SetupLink" Content="Run setup again" Click="SetupLink_Click" />
-                <HyperlinkButton x:Name="ResetLink" Content="Reset everything" Click="ResetLink_Click" />
-            </StackPanel>
+            <Border Style="{StaticResource VnuCard}" Padding="6">
+                <StackPanel>
+                    <HyperlinkButton x:Name="WhatsNewLink" Click="WhatsNewLink_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE789;" FontSize="14" /><TextBlock Text="What's new" /></StackPanel>
+                    </HyperlinkButton>
+                    <HyperlinkButton x:Name="RepoLink" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE943;" FontSize="14" /><TextBlock Text="GitHub" /></StackPanel>
+                    </HyperlinkButton>
+                    <HyperlinkButton x:Name="ReleasesLink" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE896;" FontSize="14" /><TextBlock Text="Releases" /></StackPanel>
+                    </HyperlinkButton>
+                    <HyperlinkButton x:Name="SetupLink" Click="SetupLink_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE90F;" FontSize="14" /><TextBlock Text="Run setup again" /></StackPanel>
+                    </HyperlinkButton>
+                    <HyperlinkButton x:Name="ResetLink" Click="ResetLink_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE777;" FontSize="14" /><TextBlock Text="Reset everything" /></StackPanel>
+                    </HyperlinkButton>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

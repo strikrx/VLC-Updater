@@ -25,8 +25,8 @@ Silent install: `VlcUpdater-Setup-X.Y.Z-x64.exe /VERYSILENT` (add `/relaunch=1` 
   then force closes it without asking. Prefer control? Turn automatic installs off and you get an *Update now* button.
 - **Tough downloads.** Resumes after a dropped connection or a stall, retries with backoff, shows speed and time left.
 - **Changes tab.** The VLC commits between your build and the newest, grouped by area, with a filter. A *Behind* tile counts them.
-- **Builds tab.** Install any of the 15 newest builds, undo the last update (works offline from the cache), skip a broken
-  nightly, and see recent installs and activity. The cache keeps 2, 3, 5 or 10 installers; the current and previous build are never removed.
+- **Builds tab.** Install any of the 15 newest builds, undo the last update, skip a broken
+  nightly, and see recent installs and activity. Saving installers is off by default. Switch it on to keep 2, 3, 5 or 10 (the current and previous build are never removed), so going back works offline.
 - **First run.** Asks *Is this the latest nightly?* and shows where VLC keeps its build date if you don't know.
 - **Changed digits.** Build numbers show red for what goes and green for what comes in.
 - **Comfort settings.** Pause automatic installs for 1, 7 or 30 days, keep the window on top, set the check interval,
@@ -37,7 +37,7 @@ Silent install: `VlcUpdater-Setup-X.Y.Z-x64.exe /VERYSILENT` (add `/relaunch=1` 
 - **Self-update** from this repo's GitHub Releases (see below).
 - **Seasonal touch.** Light snow from December 15 to January 1.
 
-State lives in `%LOCALAPPDATA%\VlcUpdater\state.json`; cached installers are in `%LOCALAPPDATA%\VlcUpdater\cache\x64`.
+State lives in `%LOCALAPPDATA%\VlcUpdater\state.json`; downloaded installers are in `%LOCALAPPDATA%\VlcUpdater\cache\x64`.
 
 ## Self-update
 

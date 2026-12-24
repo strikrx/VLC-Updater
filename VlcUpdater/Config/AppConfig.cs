@@ -54,7 +54,7 @@ public static class AppConfig
     public static readonly TimeSpan HttpTimeout = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
     public const int MaxDownloadAttempts = 6;
-    public const int CacheKeep = 3;                       // installers kept per CPU type for offline rollback (default; user can change it)
+    public const int CacheKeep = 2;                       // installers kept per CPU type for offline rollback (when saving is switched on; off by default)
     public static readonly int[] CacheKeepChoices = [2, 3, 5, 10]; // choices in Settings. Never below 2: current + previous build, so Undo works offline
     public const long MinFreeBytes = 400L * 1024 * 1024;  // refuse to download with less free disk than this
 

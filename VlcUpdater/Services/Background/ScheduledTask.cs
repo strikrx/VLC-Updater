@@ -101,7 +101,7 @@ public static class ScheduledTask
 
     private static (int Code, string Output) Run(string args)
     {
-        var psi = new ProcessStartInfo("schtasks.exe", args)
+        var psi = new ProcessStartInfo(Elevation.System32("schtasks.exe"), args)
         {
             UseShellExecute = false,
             CreateNoWindow = true,

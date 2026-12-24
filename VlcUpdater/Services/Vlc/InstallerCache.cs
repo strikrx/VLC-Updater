@@ -3,10 +3,13 @@ using System.Security.Cryptography;
 namespace VlcUpdater.Services;
 
 /// <summary>
-/// Keeps the last few verified installers in %LOCALAPPDATA%\VlcUpdater\cache\&lt;arch&gt;, so a rollback or
+/// Where installers are downloaded to. They are removed after installing unless the user turns saving on.
+/// Saved ones live in %LOCALAPPDATA%\VlcUpdater\cache\&lt;arch&gt;, so a rollback or
 /// reinstall doesn't need the network. Each installer has a ".sha512" sidecar written when it was verified;
 /// a cached file is only trusted if it still hashes to that value.
 /// </summary>
+public sealed record CachedInstaller(string Folder, VlcArch Arch, string Path, long Bytes);
+
 public static class InstallerCache
 {
     public const int Keep = AppConfig.CacheKeep;
@@ -67,6 +70,24 @@ public static class InstallerCache
         catch { return null; }
     }
 
+    /// <summary>
+    /// Re-checks a verified installer and keeps it open so nothing can swap it between the check and the launch
+    /// (the VLC setup runs elevated from a folder any program of this user can write to). Dispose after it ran.
+    /// </summary>
+    public static async Task<FileStream> PinAsync(string exe, string expectedHex, HashAlgorithm algorithm, CancellationToken ct)
+    {
+        var pin = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var actual = Convert.ToHexString(await algorithm.ComputeHashAsync(pin, ct).ConfigureAwait(false));
+            if (!actual.Equals(expectedHex, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The installer changed after it was checked, so it was not run.");
+            return pin;
+        }
+        catch { pin.Dispose(); throw; }
+        finally { algorithm.Dispose(); }
+    }
+
     public static void MarkVerified(string exe, string sha512Hex)
     {
         try { File.WriteAllText(Sidecar(exe), sha512Hex); } catch { /* cache is best-effort */ }
@@ -81,6 +102,41 @@ public static class InstallerCache
     public static void Touch(string exe)
     {
         try { File.SetLastWriteTimeUtc(exe, DateTime.UtcNow); } catch { }
+    }
+
+    /// <summary>
+    /// Saving installers is off: remove everything already installed. Only the newest installer for a build that is
+    /// still waiting (newer than <paramref name="installed"/>) stays, so a retry doesn't download it twice.
+    /// </summary>
+    public static void Trim(string? installed)
+    {
+        foreach (var arch in ArchInfo.Supported)
+        {
+            var waiting = All(arch).FirstOrDefault(c => installed is not null && string.CompareOrdinal(c.Folder, installed) > 0);
+            foreach (var c in All(arch))
+                if (c.Path != waiting?.Path) Delete(c.Path);
+            try
+            {
+                foreach (var part in new DirectoryInfo(DirFor(arch)).GetFiles("*.part"))
+                    if (DateTime.UtcNow - part.LastWriteTimeUtc > TimeSpan.FromDays(3)) part.Delete();
+            }
+            catch { /* no folder or locked: try again next time */ }
+        }
+    }
+
+    /// <summary>Saved installers for one CPU type, newest build first.</summary>
+    public static IReadOnlyList<CachedInstaller> All(VlcArch arch)
+    {
+        try
+        {
+            var dir = new DirectoryInfo(DirFor(arch));
+            if (!dir.Exists) return [];
+            return dir.GetFiles("*.exe")
+                .Select(f => new CachedInstaller(f.Name.Split('_')[0], arch, f.FullName, f.Length))
+                .OrderByDescending(c => c.Folder, StringComparer.Ordinal)
+                .ToList();
+        }
+        catch { return []; }
     }
 
     /// <summary>Keep the newest few installers per architecture; drop the rest plus abandoned partial downloads.

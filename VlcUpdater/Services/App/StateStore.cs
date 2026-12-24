@@ -16,7 +16,19 @@ public static class StateStore
     /// <summary>Reads state.json, or the backup of the previous save if it is damaged.</summary>
     public static AppState Load()
     {
-        return TryRead(FilePath) ?? TryRead(FilePath + ".bak") ?? new AppState();
+        return Migrate(TryRead(FilePath) ?? TryRead(FilePath + ".bak") ?? new AppState());
+    }
+
+    /// <summary>
+    /// 27.5: orange used to be the default and was written to every state.json, so it moves to the Windows accent once.
+    /// Anyone who wants orange picks it again and it stays.
+    /// </summary>
+    private static AppState Migrate(AppState state)
+    {
+        if (state.Migrated275) return state;
+        if (string.Equals(state.AccentColor, "orange", StringComparison.OrdinalIgnoreCase)) state.AccentColor = "system";
+        state.Migrated275 = true;
+        return state;
     }
 
     private static AppState? TryRead(string path)
@@ -29,7 +41,7 @@ public static class StateStore
             // A hand-edited or damaged file can say "null" where a value is required.
             state.History ??= new();
             state.ArchOverride ??= "auto";
-            state.AccentColor ??= "orange";
+            state.AccentColor ??= "system";
             state.Backdrop ??= "black";
             return state;
         }

@@ -106,7 +106,7 @@ public static class ChangelogRenderer
             if (token.StartsWith("**"))
                 target.Inlines.Add(new Run { Text = token[2..^2], FontWeight = FontWeights.SemiBold });
             else
-                target.Inlines.Add(new Run { Text = token[1..^1], FontFamily = new FontFamily("Consolas") });
+                target.Inlines.Add(new Run { Text = token[1..^1], FontWeight = FontWeights.SemiBold });
             pos = m.Index + m.Length;
         }
         if (pos < text.Length) target.Inlines.Add(new Run { Text = text[pos..] });

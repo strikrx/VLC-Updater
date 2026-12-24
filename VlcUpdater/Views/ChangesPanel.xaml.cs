@@ -33,8 +33,8 @@ public sealed partial class ChangesPanel : UserControl
     {
         _range = range;
         _log = log;
-        GitLabLink.NavigateUri = new Uri(log.CompareUrl);
-        GitLabLink.Visibility = Visibility.Visible;
+        GitLabLink.NavigateUri = Net.IsWebLink(log.CompareUrl) ? new Uri(log.CompareUrl) : null;
+        GitLabLink.Visibility = GitLabLink.NavigateUri is null ? Visibility.Collapsed : Visibility.Visible;
         FilterBar.Visibility = log.Commits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Render();
     }
@@ -129,7 +129,7 @@ public sealed partial class ChangesPanel : UserControl
         copyTitle.Click += (_, _) => CopyText(c.Title);
         menu.Items.Add(copyId);
         menu.Items.Add(copyTitle);
-        if (Uri.TryCreate(c.Url, UriKind.Absolute, out var link))
+        if (Net.IsWebLink(c.Url) && Uri.TryCreate(c.Url, UriKind.Absolute, out var link))
         {
             var copyLink = new MenuFlyoutItem { Text = Strings.CopyLink };
             copyLink.Click += (_, _) => CopyText(link.ToString());
@@ -137,31 +137,14 @@ public sealed partial class ChangesPanel : UserControl
         }
 
         var title = new TextBlock { Text = c.Title, TextWrapping = TextWrapping.Wrap };
-        UIElement head = Uri.TryCreate(c.Url, UriKind.Absolute, out var uri)
+        UIElement head = Net.IsWebLink(c.Url) && Uri.TryCreate(c.Url, UriKind.Absolute, out var uri)
             ? new HyperlinkButton { Padding = new Thickness(0), NavigateUri = uri, Content = title, HorizontalAlignment = HorizontalAlignment.Left }
             : title;
 
         var meta = Format.Join(c.ShortId, c.Author, c.Date?.ToString("MMM d, HH:mm", System.Globalization.CultureInfo.InvariantCulture));
 
-        var badge = new Border
-        {
-            Padding = new Thickness(6, 0, 6, 1), CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 2, 8, 0), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["VnuBrandTintBrush"],
-            Child = new TextBlock
-            {
-                Text = "NEW", FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["VnuBrandBrush"]
-            }
-        };
-        var line = new Grid();
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn((FrameworkElement)head, 1);
-        line.Children.Add(badge);
-        line.Children.Add(head);
-
         var row = new StackPanel { Spacing = 0 };
-        row.Children.Add(line);
+        row.Children.Add(head);
         row.Children.Add(new TextBlock { Text = meta, Style = (Style)Application.Current.Resources["VnuLabel"] });
         row.ContextFlyout = menu; // right-click a commit to copy its ID, title or link
         return row;

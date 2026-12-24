@@ -1,22 +1,19 @@
-# What's new in 27.4
+# What's new in 27.5
 
 ## New
-- A portable zip for x64 and ARM64.
-- A switch to turn off everything yt-dlp.
-- New commits show before and during an update, marked NEW until the next one.
-- A switch for the holiday snow, shown in season.
-- Release markers for security, quiet, pop-up notes and re-downloading installers.
+- A redesigned Builds tab: one-press install, and saved installers you can delete one by one.
+- Choose Windows accent or orange during setup.
 
 ## Improved
-- Background checks follow VLC's nightly publish time.
-- Notifications arrive at any hour. A check missed while the PC was off runs once it is back on.
-- One status for VLC and yt-dlp, with the next expected nightly.
-- Build times show in your time zone.
-- Redrawn snow and a clearer What's new window.
-- The opened navigation pane moves the page over instead of covering it.
-- Copy list is an icon, and hiding merges and translations moved to Settings.
+- Installers are no longer kept after installing, which saves about 60 MB each. Turn it back on in Builds.
+- The app follows your Windows accent color. Orange is still in Settings.
+- A simpler yt-dlp page.
+- Friendlier build numbers, tidier links in Settings, and an Updater section.
+- Commits no longer carry a NEW label.
 
 ## Fixed
-- "Installing" could stay up after VLC had already updated.
-- The commit list and count could stay stale after an update.
-- The yt-dlp tab is hidden when yt-dlp isn't installed.
+- Security: installers are checked again right before they run.
+- Security: stricter checks on downloads and links, and Windows tools are started by their full path.
+
+#force#
+#security#

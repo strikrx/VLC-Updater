@@ -51,7 +51,8 @@ public sealed partial class MainWindow
         _ = RefreshChangesAsync(); // the new commits are on screen before and during the install
 
         // Get the installer first while VLC keeps running: only close it right before installing.
-        var installer = await EnsureInstallerAsync(build);
+        var (installer, sha512) = await EnsureInstallerAsync(build);
+        using var pin = await InstallerCache.PinAsync(installer, sha512, System.Security.Cryptography.SHA512.Create(), Ct);
 
         var wasRunning = await CloseVlcAsync();
 
@@ -107,7 +108,8 @@ public sealed partial class MainWindow
         StateStore.Save(_state);
         Builds.SetHistory(_state.History);
 
-        PruneCache(build.Arch, installer); // keep the last few for offline rollback and undo
+        pin.Dispose(); // setup has run: the file may be removed now
+        PruneCache(build.Arch, installer);
         Builds.Refresh();
         Tiles.SetInstalled(build.Folder, actualArch);
         if (from is not null && from != build.Folder) _justUpdated = (from, build.Folder);
@@ -144,9 +146,11 @@ public sealed partial class MainWindow
         finally { clock.Stop(); }
     }
 
-    /// <summary>Trims the offline cache to the user's setting. The installers of the current and the previous build are never deleted.</summary>
+    /// <summary>Saving off: remove installed setups. Saving on: trim to the chosen count, never the current or previous build.</summary>
     private void PruneCache(VlcArch arch, string? protect = null)
     {
+        if (!_state.CacheInstallers) { InstallerCache.Trim(_state.InstalledBuild); return; }
+
         string? Cached(string? folder, string? archKey) =>
             folder is not null && ArchInfo.ParseKey(archKey) == arch ? InstallerCache.FindFor(folder, arch) : null;
 
@@ -154,7 +158,14 @@ public sealed partial class MainWindow
             new string?[] { protect, Cached(_state.InstalledBuild, _state.InstalledArch), Cached(_state.PreviousBuild, _state.PreviousArch) });
     }
 
-    private async Task<string> EnsureInstallerAsync(BuildInfo build)
+    /// <summary>At start: clear installers that are no longer wanted (this frees space after the 27.5 update).</summary>
+    private void PruneStartupCache()
+    {
+        foreach (var arch in ArchInfo.Supported) PruneCache(arch);
+        Builds.Refresh();
+    }
+
+    private async Task<(string Path, string Sha512)> EnsureInstallerAsync(BuildInfo build)
     {
         var stage = new Progress<InstallStage>(s =>
         {

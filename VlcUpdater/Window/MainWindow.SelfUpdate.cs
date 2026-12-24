@@ -155,7 +155,7 @@ public sealed partial class MainWindow
 
     private static void OpenUrl(string url)
     {
-        try { Elevation.OpenAsUser(url); }
+        try { if (Net.IsWebLink(url)) Elevation.OpenAsUser(url); }
         catch { /* no default browser: nothing sensible to do */ }
     }
 
@@ -173,7 +173,8 @@ public sealed partial class MainWindow
         if (info.Flags.HasFlag(ReleaseFlags.Recache)) { _state.ClearCacheAtVersion = info.Version.ToString(); StateStore.Save(_state); }
         Gate.ShowRestarting(); // only visible during a required update
         await _ytDlpTask; // never restart in the middle of a yt-dlp update
-        SelfUpdater.LaunchInstaller(path);
+        using (await InstallerCache.PinAsync(path, info.Sha256, System.Security.Cryptography.SHA256.Create(), Ct))
+            SelfUpdater.LaunchInstaller(path);
         ForcedInstall.Record(_state, info.Version, DateTime.Now);
 
         // It worked: forget any "Later", so the next version is offered properly again.

@@ -146,7 +146,8 @@ public static class SelfUpdater
         {
             var name = a.GetProperty("name").GetString() ?? "";
             var url = Text(a, "browser_download_url");
-            if (url.Length == 0) continue;
+            // Only HTTPS downloads from GitHub itself, under a plain file name.
+            if (!Net.IsGitHubDownload(url) || name != Path.GetFileName(name)) continue;
             if (name.StartsWith(AppConfig.UpdaterAssetPrefix, StringComparison.OrdinalIgnoreCase) &&
                 name.EndsWith($"-{arch}.exe", StringComparison.OrdinalIgnoreCase))
                 (exeName, exeUrl, size) = (name, url, Number(a, "size"));
@@ -206,7 +207,7 @@ public static class SelfUpdater
         if (!actual.Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             try { File.Delete(path); } catch { }
-            throw new InvalidDataException("The updater download failed its SHA256 check, so it was not installed.");
+            throw new InvalidDataException("The Updater download failed its SHA256 check, so it was not installed.");
         }
         return path;
     }

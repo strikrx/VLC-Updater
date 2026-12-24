@@ -28,9 +28,9 @@ public static class Strings
     public const string FirstRunDetail = "Noted: your VLC is recorded as the latest nightly.";
     public const string FirstRunQuestion = "Is this the latest nightly?";
     public static string FirstRunQuestionBody(string folder, VlcArch a) =>
-        $"This is the first time the updater has seen your VLC, so it doesn't know which nightly you have. " +
+        $"This is the first time the Updater has seen your VLC, so it doesn't know which nightly you have. " +
         $"The newest {a.Label()} nightly is {folder} ({Format.Pretty(folder)}). " +
-        "If you're not sure, choose I don't know and the updater helps you check. Your VLC settings are kept.";
+        "If you're not sure, choose I don't know and the Updater helps you check. Your VLC settings are kept.";
     public const string AnswerYes = "Yes, it's the latest";
     public const string AnswerNo = "No";
     public const string AnswerUnsure = "I don't know";
@@ -122,7 +122,7 @@ public static class Strings
     public static string InstallArch(VlcArch to) => $"Install {to.Label()}";
 
     // ---- updating this updater ----
-    public const string SelfUpdating = "Updating the updater\u2026";
+    public const string SelfUpdating = "Updating the Updater\u2026";
     public static string SelfUpdateRange(Version to) => $"v{Net.CurrentVersion}  \u2192  v{to}";
     public const string Restarting = "Restarting\u2026";
     public static string RestartingDetail(Version v) => $"Installing v{v}. This window reopens by itself.";
@@ -141,7 +141,7 @@ public static class Strings
             "checksum checked");
     public const string SelfBannerNotes = "What's new";
     public const string LaterDismiss = "Later";
-    public static string SelfLaterNote(Version v) => $"The updater will remind you about {v} on the next check.";
+    public static string SelfLaterNote(Version v) => $"The Updater will remind you about {v} on the next check.";
     public const string RateLimitedTitle = "GitHub limit reached";
     public static string RateLimited(DateTimeOffset resetAt) =>
         $"The hourly limit of {AppConfig.GitHubPerHour} GitHub requests is used up. Try again after {resetAt.ToLocalTime():t}.";
@@ -191,9 +191,9 @@ public static class Strings
     public const string NightlyTitle = "New VLC nightly available";
     public const string ToastSkip = "Skip this build";
     public const string ToastRemind = "Remind me later";
-    public const string BackgroundBothTitle = "VLC and the updater have updates";
+    public const string BackgroundBothTitle = "VLC and the Updater have updates";
     public static string BackgroundBoth(string folder, VlcArch a, Version self) =>
-        $"{folder} ({a.Label()}) and updater {self}. Open to install both.";
+        $"{folder} ({a.Label()}) and Updater {self}. Open to install both.";
     public const string SkippedFromToastTitle = "Build skipped";
     public static string SkippedFromToast(string build) => $"{build} was skipped. You'll be told about the next nightly.";
     public const string SnoozedTitle = "Reminder set";
@@ -201,7 +201,7 @@ public static class Strings
 
     // ---- background check (Settings card + the headless run) ----
     public const string BackgroundActivity = "Background check";
-    public const string BackgroundInstalledOnly = "Only available in the installed copy of the updater.";
+    public const string BackgroundInstalledOnly = "Only available in the installed copy of the Updater.";
     public const string BackgroundOff = "Off: nothing runs in the background.";
     public const string BackgroundNeverRan = "Hasn't run yet.";
     public const string BackgroundChecking = "Running a background check\u2026";
@@ -212,8 +212,8 @@ public static class Strings
     public static string BackgroundUpToDate(string folder) => $"up to date ({folder})";
     public static string BackgroundNewNightly(string folder, bool downloaded) =>
         downloaded ? $"{folder} downloaded and ready" : $"new nightly {folder}";
-    public static string BackgroundUpdaterOnly(Version v) => $"updater {v} available";
-    public static string BackgroundBothReady(string folder, Version v) => $"{folder} and updater {v} available";
+    public static string BackgroundUpdaterOnly(Version v) => $"Updater {v} available";
+    public static string BackgroundBothReady(string folder, Version v) => $"{folder} and Updater {v} available";
     public const string BackgroundNoVlc = "VLC not found, so there is nothing to compare";
     public static string BackgroundPaused(DateTime until) => $"paused until {until:MMM d, HH:mm}";
     public static string BackgroundFailed(string why) => $"couldn't check: {why}";
@@ -222,12 +222,16 @@ public static class Strings
     // ---- tabs: settings / builds ----
     public const string BackgroundOnFailed = "Couldn't turn on background checks";
     public const string BackgroundOffFailed = "Couldn't turn off background checks";
-    public const string CachedMark = "cached";
-    public const string NoCache = "No cached installers";
-    public static string CacheInfo(int n, long bytes) =>
-        $"{n} cached installer{(n == 1 ? "" : "s")}{Format.Dot}{Format.Bytes(bytes)} (for offline rollback)";
+    public static string CacheSummary(bool saving, int n, long bytes)
+    {
+        var used = n == 0 ? "Nothing saved" : $"{n} saved{Format.Dot}{Format.Bytes(bytes)}";
+        return saving
+            ? $"{used}. Lets you go back without downloading again."
+            : n == 0 ? "Off. Installers are removed after installing (about 60 MB each)."
+            : $"Off. {used}, waiting to be installed.";
+    }
     public static string LastChecked(DateTime t) => $"Last checked {t:t}";
-    public static string CacheKeepChoice(int n) => $"Keep the last {n}";
+    public static string CacheKeepChoice(int n) => $"The last {n}";
 
     // ---- 5.2.1 comforts ----
     public const string Copied = "Copied";
@@ -256,7 +260,6 @@ public static class Strings
     public static string PauseChoice(int days) => days == 1 ? "1 day" : $"{days} days";
     public const string PauseOffHint = "Holds automatic installs for the time you pick. Update now still installs.";
     public const string CheckAgain = "Check again";
-    public const string CopyBuildName = "Copy build name";
     public const string ArchAuto = "Auto (match the installed VLC)";
 
     // ---- installed vs portable ----

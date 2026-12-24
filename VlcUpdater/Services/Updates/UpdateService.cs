@@ -23,7 +23,7 @@ public sealed partial class UpdateService
     [GeneratedRegex(@"href=""(\d{8}-\d{4})/""")]
     private static partial Regex FolderRegex();
 
-    [GeneratedRegex(@"href=""(vlc-[^""/]+\.exe)""")]
+    [GeneratedRegex(@"href=""(vlc-[A-Za-z0-9._+\-]+\.exe)""")]
     private static partial Regex ExeLinkRegex();
 
     private string? _baseUrl;
@@ -111,7 +111,7 @@ public sealed partial class UpdateService
     /// any partial file) and checked against VideoLAN's SHA512SUM. The hash is worked out while downloading,
     /// and the checksum list is fetched at the same time. A corrupt download is retried once from scratch.
     /// </summary>
-    public async Task<string> EnsureInstallerAsync(
+    public async Task<(string Path, string Sha512)> EnsureInstallerAsync(
         BuildInfo build, IProgress<DownloadProgress> progress, IProgress<InstallStage> stage, CancellationToken ct)
     {
         var path = InstallerCache.PathFor(build);
@@ -119,10 +119,10 @@ public sealed partial class UpdateService
         if (File.Exists(path))
         {
             stage.Report(InstallStage.UsingCache);
-            if (await IsCacheGoodAsync(path, build, ct).ConfigureAwait(false))
+            if (await IsCacheGoodAsync(path, build, ct).ConfigureAwait(false) is { } good)
             {
                 InstallerCache.Touch(path);
-                return path;
+                return (path, good);
             }
             InstallerCache.Delete(path);
         }
@@ -145,7 +145,7 @@ public sealed partial class UpdateService
             if (actual.Equals(await expected.ConfigureAwait(false), StringComparison.OrdinalIgnoreCase))
             {
                 InstallerCache.MarkVerified(path, actual);
-                return path;
+                return (path, actual);
             }
 
             InstallerCache.Delete(path); // a resumed .part can carry bad bytes: go again from zero, once
@@ -158,23 +158,23 @@ public sealed partial class UpdateService
     /// no UAC prompt and the cache is writable by any program, so VideoLAN's checksum is checked too (offline, the
     /// saved one has to do). A file with no saved checksum is checked online instead of downloaded again.
     /// </summary>
-    private static async Task<bool> IsCacheGoodAsync(string path, BuildInfo build, CancellationToken ct)
+    private static async Task<string?> IsCacheGoodAsync(string path, BuildInfo build, CancellationToken ct)
     {
-        if (await InstallerCache.HashAsync(path, ct).ConfigureAwait(false) is not { } actual) return false;
+        if (await InstallerCache.HashAsync(path, ct).ConfigureAwait(false) is not { } actual) return null;
 
         var saved = await InstallerCache.SavedHashAsync(path, ct).ConfigureAwait(false);
-        if (saved is not null && !actual.Equals(saved, StringComparison.OrdinalIgnoreCase)) return false;
-        if (saved is not null && (!Elevation.IsElevated || string.IsNullOrEmpty(build.ShaUrl))) return true;
-        if (string.IsNullOrEmpty(build.ShaUrl)) return false;
+        if (saved is not null && !actual.Equals(saved, StringComparison.OrdinalIgnoreCase)) return null;
+        if (saved is not null && (!Elevation.IsElevated || string.IsNullOrEmpty(build.ShaUrl))) return actual;
+        if (string.IsNullOrEmpty(build.ShaUrl)) return null;
 
         try
         {
             if (!actual.Equals(await ExpectedHashAsync(build, ct).ConfigureAwait(false), StringComparison.OrdinalIgnoreCase))
-                return false;
+                return null;
             InstallerCache.MarkVerified(path, actual);
-            return true;
+            return actual;
         }
-        catch (HttpRequestException) { return saved is not null; }
+        catch (HttpRequestException) { return saved is not null ? actual : null; }
     }
 
     private static async Task<string> ExpectedHashAsync(BuildInfo build, CancellationToken ct) =>

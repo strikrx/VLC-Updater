@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using VlcUpdater.Services;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -46,6 +47,14 @@ public sealed partial class YtDlpPanel : UserControl
         OpenButton.Click += (_, _) => OpenFolderClicked?.Invoke(this, Folder);
         CancelButton.Click += (_, _) => CancelClicked?.Invoke(this, EventArgs.Empty);
         DownloadButton.Click += (_, _) => Submit();
+        foreach (var picker in new[] { QualityPicker, ContainerPicker, CodecPicker, AudioFormatPicker, AudioQualityPicker })
+            picker.SelectionChanged += (_, _) => ClearPreset();
+        ModePicker.SelectionChanged += (_, _) => ClearPreset();
+        foreach (var box in new[] { MetaBox, ThumbBox, SubsBox, SkipBox })
+        {
+            box.Checked += (_, _) => ClearPreset();
+            box.Unchecked += (_, _) => ClearPreset();
+        }
         PasteButton.Click += async (_, _) =>
         {
             try
@@ -60,8 +69,23 @@ public sealed partial class YtDlpPanel : UserControl
             var audio = ModePicker.SelectedIndex == 1;
             AudioRow.Visibility = audio ? Visibility.Visible : Visibility.Collapsed;
             VideoRow.Visibility = audio ? Visibility.Collapsed : Visibility.Visible;
+            VideoExtraRow.Visibility = VideoRow.Visibility;
             EmbedSubsBox.IsEnabled = !audio;
         };
+    }
+
+    private bool _applying;
+
+    /// <summary>Highlights one preset (null = none).</summary>
+    private void MarkPreset(string? key)
+    {
+        foreach (var button in PresetRow.Children.OfType<ToggleButton>())
+            button.IsChecked = (string)button.Tag == key;
+    }
+
+    private void ClearPreset()
+    {
+        if (!_applying) MarkPreset(null);
     }
 
     public string Folder
@@ -123,7 +147,8 @@ public sealed partial class YtDlpPanel : UserControl
 
     private void Preset_Click(object sender, RoutedEventArgs e)
     {
-        var key = (string)((Button)sender).Tag;
+        var key = (string)((ToggleButton)sender).Tag;
+        _applying = true;
         ModePicker.SelectedIndex = key == "mp3" ? 1 : 0;
         Select(QualityPicker, key switch { "mp4" => "1080", "small" => "480", _ => "0" });
         Select(ContainerPicker, key is "mp4" or "small" ? "mp4" : "");
@@ -132,6 +157,9 @@ public sealed partial class YtDlpPanel : UserControl
         Select(AudioQualityPicker, "0");
         MetaBox.IsChecked = ThumbBox.IsChecked = key == "mp3";
         SubsBox.IsChecked = SkipBox.IsChecked = key == "subs";
+        MarkPreset(key);
+        // RadioButtons can report its change a moment later: keep the highlight until that has passed.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _applying = false);
         SetProgress(0, Strings.PresetApplied);
 
         static void Select(ComboBox box, string value) =>

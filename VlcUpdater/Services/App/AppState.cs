@@ -36,6 +36,10 @@ public sealed class AppState
     public DateTime? YtDlpSkipUntil { get; set; }
     /// <summary>The updater version that last looked for yt-dlp. A new one looks again straight away.</summary>
     public string? YtDlpCheckedBy { get; set; }
+    /// <summary>OFF by default (each installer is about 60 MB). true = keep installers after installing, for offline rollback.</summary>
+    public bool CacheInstallers { get; set; }
+    /// <summary>The one-time 27.5 defaults change has run (see StateStore.Migrate).</summary>
+    public bool Migrated275 { get; set; }
     /// <summary>How many verified installers to keep per CPU type for offline rollback / undo. Clamped on use (see <see cref="AppConfig.CacheKeepChoices"/>).</summary>
     public int CacheKeep { get; set; } = AppConfig.CacheKeep;
     /// <summary>Hours between automatic checks while the window stays open. Clamped on use (see <see cref="AppConfig.AutoCheckChoices"/>).</summary>
@@ -59,8 +63,8 @@ public sealed class AppState
     public DateTime? BackgroundSnoozeUntil { get; set; }
     /// <summary>"auto" (match the installed VLC), or "x64" / "arm64". Only shown on ARM64 PCs.</summary>
     public string ArchOverride { get; set; } = "auto";
-    /// <summary>Chosen accent color: "orange" (default), "system", "blue", "teal", "green", "purple", "pink", "red", "amber", or a custom "#RRGGBB".</summary>
-    public string AccentColor { get; set; } = "orange";
+    /// <summary>Chosen accent color: "system" (default), "orange", "blue", "teal", "green", "purple", "pink", "red", "amber", or a custom "#RRGGBB".</summary>
+    public string AccentColor { get; set; } = "system";
 
     /// <summary>true = show the full "What's new" dialog before updating this updater, and once after it was updated.</summary>
     public bool ShowWhatsNew { get; set; } = true;

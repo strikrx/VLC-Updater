@@ -14,13 +14,24 @@ public sealed partial class MainWindow
         var auto = Switch("Install VLC updates automatically", _state.AutoUpdate);
         var launch = Switch("Open VLC after an update", _state.LaunchAfterUpdate);
         var background = Switch("Notify me about new nightlies in the background", _state.BackgroundCheck);
-        var self = Switch("Keep VLC Updater itself up to date", _state.AutoUpdateSelf);
+        var self = Switch("Update the Updater automatically", _state.AutoUpdateSelf);
         var ytDlp = Switch("Use yt-dlp features (if installed)", _state.YtDlpEnabled);
-        (string Title, string Text, ToggleSwitch[] Switches)[] pages =
+        var accent = new RadioButtons { Header = "Accent color" };
+        List<string> accents = ["system", "orange"];
+        accent.Items.Add("Windows accent");
+        accent.Items.Add("Orange");
+        if (!accents.Contains(_state.AccentColor))
+        {
+            accents.Add(_state.AccentColor); // someone who picked another color isn't forced to change it
+            accent.Items.Add("Keep my current color");
+        }
+        accent.SelectedIndex = accents.IndexOf(_state.AccentColor);
+        (string Title, string Text, FrameworkElement[] Switches)[] pages =
         [
             ("Welcome to VLC Updater", "A few quick choices. Everything can be changed later in Settings.", []),
             ("VLC updates", "How should new nightlies be handled?", [auto, launch, background]),
-            ("Extras", "Updates to this app, and yt-dlp.", [self, ytDlp]),
+            ("Updater and extras", "Updates for the Updater, and yt-dlp.", [self, ytDlp]),
+            ("Look", "Pick a color. You can change it in Settings.", [accent]),
             ("All set", "Press Finish to save and check for the latest VLC nightly.", [])
         ];
 
@@ -56,9 +67,11 @@ public sealed partial class MainWindow
             _state.AutoUpdateSelf = self.IsOn;
             _state.YtDlpEnabled = ytDlp.IsOn;
             _state.YtDlpAsked = true;
+            if (accent.SelectedIndex >= 0) _state.AccentColor = accents[accent.SelectedIndex];
         }
         StateStore.Save(_state);
         Settings.Load(_state);
+        ApplyAccent();
         if (_started && finished) await ApplyYtDlpEnabledAsync();
         if (backgroundChanged) await ApplyBackgroundSwitchAsync(_state.BackgroundCheck);
     }

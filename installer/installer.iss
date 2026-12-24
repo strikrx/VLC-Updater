@@ -2,7 +2,7 @@
 ; Single source for the version: the VERSION file (MAJOR.MINOR.PATCH). MyArch is x64 or arm64.
 ; Requires Windows 10 1809 (build 17763) or newer. x64 and ARM64 are both built; ARM64 can be switched off.
 #ifndef MyAppVersion
-  #define MyAppVersion "27.4"
+  #define MyAppVersion "27.5"
 #endif
 #ifndef MyArch
   #define MyArch "x64"

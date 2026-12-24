@@ -22,8 +22,6 @@ public sealed partial class SettingsPanel : UserControl
     public event EventHandler? RecheckRequested;
     public event EventHandler<string>? AccentChanged;
     public event EventHandler? WhatsNewRequested;
-    /// <summary>The "installers to keep" choice changed: the cache should be trimmed now.</summary>
-    public event EventHandler? CacheKeepChanged;
     /// <summary>The "keep on top" switch was flipped by the user.</summary>
     public event EventHandler<bool>? AlwaysOnTopChanged;
     /// <summary>The check interval changed (hours).</summary>
@@ -111,13 +109,13 @@ public sealed partial class SettingsPanel : UserControl
         BuildArchPicker();
         BuildAccentRow();
         BuildBackdropPicker();
-        BuildCachePicker();
         BuildPausePicker();
         BuildBackgroundPicker();
         ReloadBackground();
         _loading = false;
 
         ModeText.Text = Portable.IsPortable ? Strings.PortableNote : Strings.InstalledNote;
+        VersionText.Text = $"Version {Net.CurrentVersion}";
         RepoLink.NavigateUri = new Uri(AppConfig.RepoUrl);
         ReleasesLink.NavigateUri = new Uri(AppConfig.RepoUrl + "/releases");
     }
@@ -126,16 +124,18 @@ public sealed partial class SettingsPanel : UserControl
     public void SetBusy(bool busy)
     {
         ArchPicker.IsEnabled = !busy;
-        CachePicker.IsEnabled = !busy;
         PausePicker.IsEnabled = !busy;
         IntervalPicker.IsEnabled = !busy;
         ResetLink.IsEnabled = !busy;
+        CheckUpdaterButton.IsEnabled = !busy;
         SetupLink.IsEnabled = !busy;
         Admin.SetBusy(busy);
         foreach (var b in _accentButtons) b.IsEnabled = !busy;
         CustomAccentButton.IsEnabled = !busy;
         SetBackgroundBusy(busy);
     }
+
+    private void CheckUpdaterButton_Click(object sender, RoutedEventArgs e) => RecheckRequested?.Invoke(this, EventArgs.Empty);
 
     private void ResetLink_Click(object sender, RoutedEventArgs e) => ResetRequested?.Invoke(this, EventArgs.Empty);
 
@@ -292,28 +292,6 @@ public sealed partial class SettingsPanel : UserControl
         }
         var option = ThemeService.Options.FirstOrDefault(o => string.Equals(o.Key, key, StringComparison.OrdinalIgnoreCase));
         AccentName.Text = option.Name ?? $"Custom {key}";
-    }
-
-    // ---------- installers kept (offline rollback / undo) ----------
-
-    private void BuildCachePicker()
-    {
-        CachePicker.Items.Clear();
-        foreach (var n in AppConfig.CacheKeepChoices)
-            CachePicker.Items.Add(new ComboBoxItem { Content = Strings.CacheKeepChoice(n), Tag = n });
-
-        // A hand-edited value that isn't in the list selects the next larger choice (never silently fewer).
-        var want = _state.CacheKeep;
-        var items = CachePicker.Items.OfType<ComboBoxItem>().ToList();
-        CachePicker.SelectedItem = items.FirstOrDefault(i => (int)i.Tag >= want) ?? items.Last();
-    }
-
-    private void CachePicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || CachePicker.SelectedItem is not ComboBoxItem { Tag: int n }) return;
-        if (_state.CacheKeep == n) return;
-        Save(s => s.CacheKeep = n);
-        CacheKeepChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // ---------- VLC build (ARM64 PCs only) ----------

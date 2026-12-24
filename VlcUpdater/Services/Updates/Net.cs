@@ -19,6 +19,14 @@ public static class Net
     public static Version Normalize(Version v) =>
         v.Build > 0 ? new Version(v.Major, v.Minor, v.Build) : new Version(v.Major, v.Minor);
 
+    /// <summary>True for http(s) links. Anything from a server is checked before Windows is asked to open it.</summary>
+    public static bool IsWebLink(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
+
+    public static bool IsGitHubDownload(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps &&
+        u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>A small GET with one quick retry. A timeout surfaces as HttpRequestException, not as a cancel.</summary>
     public static async Task<string> GetTextAsync(string url, CancellationToken ct)
     {

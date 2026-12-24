@@ -29,7 +29,7 @@
                 <TextBlock x:Name="HeadingText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
                 <Border x:Name="RangeChip" HorizontalAlignment="Left" Padding="10,3" CornerRadius="12"
                         Background="{StaticResource VnuBrandTintBrush}">
-                    <TextBlock x:Name="RangeText" Style="{StaticResource VnuMono}" FontSize="13"
+                    <TextBlock x:Name="RangeText" Style="{StaticResource VnuNumber}" FontSize="13"
                                Foreground="{StaticResource VnuBrandBrush}" />
                 </Border>
                 <StackPanel x:Name="TagRow" Orientation="Horizontal" Spacing="6" />

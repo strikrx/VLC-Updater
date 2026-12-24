@@ -24,14 +24,14 @@ public static class VlcProcess
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "vlc");
         if (!Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Elevation.Explorer, $"\"{dir}\"") { UseShellExecute = true });
     }
 
     /// <summary>Opens any folder in Explorer. Does nothing if it doesn't exist.</summary>
     public static void OpenFolder(string dir)
     {
         if (!Directory.Exists(dir)) return;
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Elevation.Explorer, $"\"{dir}\"") { UseShellExecute = true });
     }
 
     /// <summary>true if a VLC process has a window on screen (not just a leftover in the background).</summary>

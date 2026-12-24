@@ -29,13 +29,17 @@ public static class Elevation
         catch { return false; }
     }
 
+    /// <summary>Windows programs are started by full path, so a same-named file beside the app is never picked up.</summary>
+    public static string Explorer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+    public static string System32(string exe) => Path.Combine(Environment.SystemDirectory, exe);
+
     /// <summary>
     /// Opens a program, folder or web page as the normal user. An elevated updater hands it to Explorer, so VLC and the
     /// browser don't run as administrator (which also breaks drag and drop).
     /// </summary>
     public static void OpenAsUser(string target) =>
         Process.Start(IsElevated
-            ? new ProcessStartInfo("explorer.exe", $"\"{target}\"")
+            ? new ProcessStartInfo(Explorer, $"\"{target}\"")
             : new ProcessStartInfo(target) { UseShellExecute = true });
 }
 

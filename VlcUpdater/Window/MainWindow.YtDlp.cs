@@ -222,7 +222,7 @@ public sealed partial class MainWindow
         if (Elevation.IsElevated) return;
         try
         {
-            if (YtDlp.FindTool(AppConfig.WingetExe) is null)
+            if (YtDlp.FindTool(AppConfig.WingetExe) is not { } winget)
             {
                 // Older Windows 10 without winget: open the download page of the first missing tool.
                 Elevation.OpenAsUser(!_tools.YtDlp ? AppConfig.YtDlpDownloadUrl
@@ -240,8 +240,9 @@ public sealed partial class MainWindow
             if (ids.Count == 0) return;
             _installStarted = true;
             // Fixed ids only; "&" carries on to the next one if an install fails.
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
-                "/k " + string.Join(" & ", ids.Select(id => $"winget install --id {id} -e"))) { UseShellExecute = true });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Elevation.System32("cmd.exe"),
+                "/s /k \"" + string.Join(" & ", ids.Select(id => $"\"{winget}\" install --id {id} -e")) + "\"")
+            { UseShellExecute = true, WorkingDirectory = Environment.SystemDirectory });
         }
         catch (Exception ex) { CrashLog.Write(ex); }
     }

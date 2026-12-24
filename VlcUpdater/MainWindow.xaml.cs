@@ -42,7 +42,8 @@ public sealed partial class MainWindow : Window
         _state.CacheKeep = Math.Clamp(_state.CacheKeep, AppConfig.CacheKeepChoices.Min(), AppConfig.CacheKeepChoices.Max());
         Settings.Load(_state);
         SelfUpdater.CleanupStale();
-        Builds.Refresh();
+        Builds.Load(_state);
+        PruneStartupCache();
         Builds.SetHistory(_state.History);
         Builds.SetActivity(ActivityLog.Load());
         Tiles.SetInstalled(_state.InstalledBuild, ArchInfo.ParseKey(_state.InstalledArch));
@@ -90,7 +91,7 @@ public sealed partial class MainWindow : Window
         {
             if (_state.BackgroundCheck) await RunGuardedAsync(RunBackgroundCheckNowAsync);
         };
-        Settings.CacheKeepChanged += (_, _) =>
+        Builds.CacheSettingsChanged += (_, _) =>
         {
             foreach (var arch in ArchInfo.Supported) PruneCache(arch);
             Builds.Refresh();
