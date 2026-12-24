@@ -97,6 +97,8 @@
                         </Button.Flyout>
                     </Button>
                     <v:ToggleRow x:Name="HighlightRow" Glyph="&#xE7E6;" Title="Highlight changed digits" />
+                    <v:ToggleRow x:Name="NoiseRow" Glyph="&#xE71C;" Title="Hide merges and translations" Hint="Applies to the commit list." />
+                    <v:ToggleRow x:Name="SnowRow" Glyph="&#xE9CA;" Title="Holiday snow" Hint="Only listed during the season." Visibility="Collapsed" />
                     <v:ToggleRow x:Name="TopRow" Glyph="&#xE840;" Title="Keep this window on top" />
                 </StackPanel>
             </Expander>

@@ -33,6 +33,10 @@ public static class AppConfig
     public const int BuildsListed = 15;  // how many recent builds the "Builds" tab offers
     public const int LatestProbe = 5;    // newest folders tried when the very newest has no .exe yet
 
+    // ---- when VideoLAN publishes (UTC). Nightlies usually appear at 04:26, almost always 04:00-04:59 ----
+    public static readonly TimeSpan NightlyPublishUtc = new(4, 26, 0);
+    public static readonly TimeSpan[] NightlyChecksUtc = [new(4, 35, 0), new(5, 10, 0), new(7, 0, 0)];
+
     // ---- "commits since" (public GitLab API, no login) ----
     public const string GitLabApi = "https://code.videolan.org/api/v4/projects/videolan%2Fvlc/repository";
     public const string GitLabWeb = "https://code.videolan.org/videolan/vlc";
@@ -58,6 +62,7 @@ public static class AppConfig
     public const int VlcKillPolls = 10;      // after force-closing VLC, look this often...
     public const int VlcKillPollMs = 300;    // ...this far apart, then install either way
     public const int InstallMaxMinutes = 10; // stop waiting for an installer that never finishes
+    public const int InstallSettledSeconds = 8; // VLC is in place and quiet this long = done, even if setup lingers
 
     // ---- yt-dlp ----
     public const string YtDlpExe = "yt-dlp.exe";
@@ -95,8 +100,6 @@ public static class AppConfig
     public static readonly int[] BackgroundIntervalChoices = [1, 3, 6, 12, 24];
     public const int BackgroundMaxMinutes = 3;                            // a headless run gives up after this
     public const int BackgroundTaskMinutes = 5;                           // Windows kills the task after this
-    public const int BackgroundQuietFrom = 23;                            // no notifications 23:00-07:00
-    public const int BackgroundQuietTo = 7;
     public static readonly TimeSpan BackgroundSnooze = TimeSpan.FromHours(24); // "Remind me later"
     public const int BackgroundJitterMinutes = 15;                        // spread runs out so we don't hit the server in lockstep
 

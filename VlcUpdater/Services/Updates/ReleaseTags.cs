@@ -4,18 +4,18 @@ namespace VlcUpdater.Services;
 
 /// <summary>Switches a release can carry. "f" after a tag (#manualf#, #clearf#) adds Force.</summary>
 [Flags]
-public enum ReleaseFlags { None = 0, Force = 1, Clear = 2, Manual = 4 }
+public enum ReleaseFlags { None = 0, Force = 1, Clear = 2, Manual = 4, Security = 8, Quiet = 16, Notes = 32, Recache = 64 }
 
 /// <summary>
-/// Reads #force#, #clear# and #manual# from release notes. A tag only counts on a line made of tags alone,
+/// Reads #force#, #clear#, #manual#, #security#, #quiet#, #notes# and #recache# from release notes. A tag only counts on a line made of tags alone,
 /// so a changelog that merely mentions "#force#" in a sentence does nothing. Keep in sync with build.yml.
 /// </summary>
 public static partial class ReleaseTags
 {
-    [GeneratedRegex(@"^[ \t]*(?:#(?:force|clear|manual)f?#[ \t]*)+\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^[ \t]*(?:#(?:force|clear|manual|security|quiet|notes|recache)f?#[ \t]*)+\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
     private static partial Regex TagLine();
 
-    [GeneratedRegex(@"#(force|clear|manual)(f?)#", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"#(force|clear|manual|security|quiet|notes|recache)(f?)#", RegexOptions.IgnoreCase)]
     private static partial Regex Tag();
 
     public static ReleaseFlags Parse(string? body)

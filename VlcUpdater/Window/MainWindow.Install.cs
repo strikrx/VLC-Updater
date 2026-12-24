@@ -48,6 +48,7 @@ public sealed partial class MainWindow
         _justUpdated = null;
         if (_state.HighlightChanges && _state.InstalledBuild is { } old && build.Folder == _latest?.Folder)
             Tiles.ShowPending(old, build.Folder);
+        _ = RefreshChangesAsync(); // the new commits are on screen before and during the install
 
         // Get the installer first while VLC keeps running: only close it right before installing.
         var installer = await EnsureInstallerAsync(build);
@@ -58,13 +59,13 @@ public sealed partial class MainWindow
         var stuck = false;
         try
         {
-            var code = await RunInstallerAsync(installer);
+            var code = await RunInstallerAsync(installer, build.Arch);
             if (code != 0)
             {
                 Status.Set(Strings.Retrying, Strings.RetryDetail(code), Phase.Working);
                 await Task.Delay(2000, Ct);
                 await CloseVlcAsync(); // it may have been opened again
-                code = await RunInstallerAsync(installer);
+                code = await RunInstallerAsync(installer, build.Arch);
             }
             if (code != 0) throw new InvalidOperationException(Strings.InstallFailed(code));
 
@@ -113,7 +114,7 @@ public sealed partial class MainWindow
         if (_state.RemoveVlcShortcut && Elevation.IsElevated) AdminTools.RemoveDesktopShortcut();
 
         var note = actualArch != build.Arch ? Strings.ArchNote(actualArch, build.Arch) : "";
-        Status.Set(Strings.Updated, Strings.UpdatedDetail(build.Folder, actualArch, note), Phase.Good);
+        Status.Set(Strings.Updated, Strings.UpdatedDetail(build.Folder, actualArch, note), Phase.Good, vlcCurrent: true);
 
         if (_state.LaunchAfterUpdate || wasRunning)
         {
@@ -122,13 +123,25 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Says "waiting for permission" only until Windows has actually started the installer.</summary>
-    private Task<int> RunInstallerAsync(string installer)
+    private async Task<int> RunInstallerAsync(string installer, VlcArch arch)
     {
+        var dir = Path.GetDirectoryName(VlcLocator.Find(arch)?.Exe)
+                  ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VideoLAN", "VLC");
+        var clock = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        DateTime? began = null;
+        clock.Tick += (_, _) =>
+        {
+            if (!_closed && began is { } at) Status.SetDetail(Format.Join(Strings.InstallerRunning, $"{DateTime.Now - at:m\\:ss}"));
+        };
         Status.Set(Strings.Installing, Elevation.IsElevated ? Strings.InstallerRunning : Strings.WaitingForPermission, Phase.Working);
         Status.SetBar(true);
         Activate(); // the prompt opens in front only if its owner is in front; otherwise it flashes on the taskbar
-        return UpdateService.InstallAsync(installer, WinRT.Interop.WindowNative.GetWindowHandle(this),
-            () => { if (!_closed) Status.SetDetail(Strings.InstallerRunning); });
+        try
+        {
+            return await UpdateService.InstallAsync(installer, dir, WinRT.Interop.WindowNative.GetWindowHandle(this),
+                () => { if (_closed) return; began = DateTime.Now; Status.SetDetail(Strings.InstallerRunning); clock.Start(); });
+        }
+        finally { clock.Stop(); }
     }
 
     /// <summary>Trims the offline cache to the user's setting. The installers of the current and the previous build are never deleted.</summary>

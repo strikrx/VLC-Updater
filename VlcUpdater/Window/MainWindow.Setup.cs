@@ -15,11 +15,12 @@ public sealed partial class MainWindow
         var launch = Switch("Open VLC after an update", _state.LaunchAfterUpdate);
         var background = Switch("Notify me about new nightlies in the background", _state.BackgroundCheck);
         var self = Switch("Keep VLC Updater itself up to date", _state.AutoUpdateSelf);
+        var ytDlp = Switch("Use yt-dlp features (if installed)", _state.YtDlpEnabled);
         (string Title, string Text, ToggleSwitch[] Switches)[] pages =
         [
             ("Welcome to VLC Updater", "A few quick choices. Everything can be changed later in Settings.", []),
             ("VLC updates", "How should new nightlies be handled?", [auto, launch, background]),
-            ("This updater", "Should VLC Updater keep itself up to date?", [self]),
+            ("Extras", "Updates to this app, and yt-dlp.", [self, ytDlp]),
             ("All set", "Press Finish to save and check for the latest VLC nightly.", [])
         ];
 
@@ -53,9 +54,12 @@ public sealed partial class MainWindow
             _state.LaunchAfterUpdate = launch.IsOn;
             _state.BackgroundCheck = background.IsOn;
             _state.AutoUpdateSelf = self.IsOn;
+            _state.YtDlpEnabled = ytDlp.IsOn;
+            _state.YtDlpAsked = true;
         }
         StateStore.Save(_state);
         Settings.Load(_state);
+        if (_started && finished) await ApplyYtDlpEnabledAsync();
         if (backgroundChanged) await ApplyBackgroundSwitchAsync(_state.BackgroundCheck);
     }
 }

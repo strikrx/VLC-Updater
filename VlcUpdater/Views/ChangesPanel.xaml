@@ -30,13 +30,13 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="FilterBox" PlaceholderText="Filter by text or author…"
                          TextChanged="FilterBox_TextChanged" />
-                <HyperlinkButton x:Name="CopyListLink" Grid.Column="2" Content="Copy list" Click="CopyListLink_Click" />
-                <CheckBox x:Name="NoiseCheck" Grid.Column="1" Content="Hide merges and translations" MinWidth="0"
-                          Checked="NoiseCheck_Changed" Unchecked="NoiseCheck_Changed" />
+                <Button x:Name="CopyButton" Grid.Column="1" Click="CopyListLink_Click"
+                        ToolTipService.ToolTip="Copy list" AutomationProperties.Name="Copy list">
+                    <FontIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="14" />
+                </Button>
             </Grid>
 
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">

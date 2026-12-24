@@ -9,7 +9,6 @@
         <Grid.Resources>
             <!-- Let the window backdrop (black, Mica or Acrylic) show through the navigation chrome. -->
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
-            <!-- Recolored in code: solid while the pane is open over the page, see-through while it is a closed strip. -->
             <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
@@ -22,7 +21,7 @@
         <TitleBar x:Name="AppTitleBar" Title="VLC Updater" IsPaneToggleButtonVisible="True"
                   PaneToggleRequested="AppTitleBar_PaneToggleRequested" />
 
-        <NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="LeftCompact" IsPaneOpen="False" IsSettingsVisible="False"
+        <NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="Left" IsPaneOpen="False" IsSettingsVisible="False"
                         IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" OpenPaneLength="200"
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
@@ -35,7 +34,7 @@
                 <NavigationViewItem Content="Builds">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F1;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="YtDlpNav" Content="yt-dlp">
+                <NavigationViewItem x:Name="YtDlpNav" Content="yt-dlp" Visibility="Collapsed">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE896;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>

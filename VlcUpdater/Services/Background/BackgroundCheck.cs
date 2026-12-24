@@ -4,7 +4,7 @@ namespace VlcUpdater.Services;
 /// The optional "check for updates in the background" (OFF by default): the switch and the etiquette.
 ///   * <see cref="Enable"/>, <see cref="Disable"/> and <see cref="Sync"/> keep exactly one per-user scheduled task
 ///     (Services/ScheduledTask.cs) and the notification registration (Services/Toast.cs) in line with AppState;
-///   * <see cref="IsQuietAt"/>, <see cref="IsSnoozed"/> and <see cref="Describe"/> decide when to stay quiet and what
+///   * <see cref="IsSnoozed"/> and <see cref="Describe"/> decide when to stay quiet and what
 ///     the Settings card says.
 /// The run itself (what the task does with --background-check) is Services/BackgroundRun.cs.
 ///
@@ -32,7 +32,7 @@ public static class BackgroundCheck
     /// <summary>What the task has to be built with. A different value in AppState means the task is stale.</summary>
     public static string Signature(AppState state)
     {
-        try { return $"{Interval(state)}h|{ExePath}|{Net.CurrentVersion}"; }
+        try { return $"utc2|{Interval(state)}h|{ExePath}|{Net.CurrentVersion}"; }
         catch { return ""; }
     }
 
@@ -67,6 +67,9 @@ public static class BackgroundCheck
     /// </summary>
     public static string? Sync(AppState state)
     {
+        // A portable copy never schedules anything, and must not remove an installed copy's task either.
+        if (Portable.IsPortable) return null;
+
         if (!state.BackgroundCheck)
         {
             Disable();
@@ -85,15 +88,6 @@ public static class BackgroundCheck
     }
 
     // ---------- the etiquette ----------
-
-    /// <summary>True between <see cref="AppConfig.BackgroundQuietFrom"/> and <see cref="AppConfig.BackgroundQuietTo"/>.</summary>
-    public static bool IsQuietNow() => IsQuietAt(DateTime.Now);
-
-    public static bool IsQuietAt(DateTime now)
-    {
-        int from = AppConfig.BackgroundQuietFrom, to = AppConfig.BackgroundQuietTo;
-        return from > to ? now.Hour >= from || now.Hour < to : now.Hour >= from && now.Hour < to;
-    }
 
     public static bool IsSnoozed(AppState state) =>
         state.BackgroundSnoozeUntil is { } until && until > DateTime.Now;

@@ -32,6 +32,7 @@
                     <TextBlock x:Name="RangeText" Style="{StaticResource VnuMono}" FontSize="13"
                                Foreground="{StaticResource VnuBrandBrush}" />
                 </Border>
+                <StackPanel x:Name="TagRow" Orientation="Horizontal" Spacing="6" />
             </StackPanel>
         </Grid>
 

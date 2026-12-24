@@ -22,7 +22,7 @@ public sealed partial class MainWindow
             Strings.SelfUpdateRange(info.Version),
             info.Notes.Length > 0 ? info.Notes : Strings.NoNotes,
             canInstall ? Strings.UpdateAndRestart : Strings.OpenDownloadPage,
-            Strings.Later);
+            Strings.Later, info.Flags, info.PageUrl);
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         try
         {
             await ShowDialogAsync(new WhatsNewDialog(Root.XamlRoot, Strings.JustUpdatedTitle(Net.CurrentVersion),
-                Strings.JustUpdatedRange(before, now), notes, primary: null, Strings.GotIt));
+                Strings.JustUpdatedRange(before, now), notes, primary: null, Strings.GotIt, page: AppConfig.RepoUrl + "/releases"));
         }
         catch { /* a dialog must never stop the update check */ }
     }

@@ -14,6 +14,9 @@ public sealed partial class ChangesPanel : UserControl
     private ChangeRange? _range;
     private Changelog? _log;
 
+    private bool _hideNoise;
+    public bool HideNoise { set { _hideNoise = value; Render(); } }
+
     public ChangesPanel()
     {
         InitializeComponent();
@@ -50,24 +53,23 @@ public sealed partial class ChangesPanel : UserControl
     private async void CopyListLink_Click(object sender, RoutedEventArgs e)
     {
         if (_log is not { } log) return;
-        var hide = NoiseCheck.IsChecked == true;
+        var hide = _hideNoise;
         var lines = log.Commits.Where(c => CommitFilter.Matches(c, FilterBox.Text, hide)).Select(c => $"{c.ShortId} {c.Title}");
         CopyText(string.Join("\n", lines));
 
-        CopyListLink.Content = Strings.Copied;
+        CopyIcon.Glyph = Icons.Check;
         await Task.Delay(1500);
-        CopyListLink.Content = Strings.CopyList;
+        CopyIcon.Glyph = "\uE8C8";
     }
 
     private void FilterBox_TextChanged(object sender, TextChangedEventArgs e) => Render();
-    private void NoiseCheck_Changed(object sender, RoutedEventArgs e) => Render();
 
     /// <summary>Draws the header and the commits that pass the filter.</summary>
     private void Render()
     {
         if (_range is not { } range || _log is not { } log) return;
 
-        var hide = NoiseCheck.IsChecked == true;
+        var hide = _hideNoise;
         var filtering = CommitFilter.IsActive(FilterBox.Text, hide);
         var shown = log.Commits.Where(c => CommitFilter.Matches(c, FilterBox.Text, hide)).ToList();
 
@@ -141,8 +143,25 @@ public sealed partial class ChangesPanel : UserControl
 
         var meta = Format.Join(c.ShortId, c.Author, c.Date?.ToString("MMM d, HH:mm", System.Globalization.CultureInfo.InvariantCulture));
 
+        var badge = new Border
+        {
+            Padding = new Thickness(6, 0, 6, 1), CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 2, 8, 0), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["VnuBrandTintBrush"],
+            Child = new TextBlock
+            {
+                Text = "NEW", FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["VnuBrandBrush"]
+            }
+        };
+        var line = new Grid();
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn((FrameworkElement)head, 1);
+        line.Children.Add(badge);
+        line.Children.Add(head);
+
         var row = new StackPanel { Spacing = 0 };
-        row.Children.Add(head);
+        row.Children.Add(line);
         row.Children.Add(new TextBlock { Text = meta, Style = (Style)Application.Current.Resources["VnuLabel"] });
         row.ContextFlyout = menu; // right-click a commit to copy its ID, title or link
         return row;

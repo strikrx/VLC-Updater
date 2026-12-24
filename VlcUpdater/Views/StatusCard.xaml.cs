@@ -20,8 +20,9 @@ public sealed partial class StatusCard : UserControl
     public StatusCard() => InitializeComponent();
 
     /// <summary>Sets headline, detail line and the icon/color for the phase.</summary>
-    public void Set(string title, string? detail, Phase phase)
+    public void Set(string title, string? detail, Phase phase, bool vlcCurrent = false)
     {
+        (_title, _detail, _vlcCurrent) = (title, detail, vlcCurrent);
         _phase = phase;
         TitleText.Text = title;
         SetDetail(detail);
@@ -34,7 +35,29 @@ public sealed partial class StatusCard : UserControl
             _ => Icons.Bad
         };
         ApplyPhaseBrushes();
+        Combine();
         if (phase is not (Phase.Working or Phase.Download)) Settled?.Invoke(this, new StatusSettled(title, detail, phase));
+    }
+
+    private string _title = "";
+    private string? _detail, _ytDlp;
+    private bool _vlcCurrent;
+
+    /// <summary>"yt-dlp x.y" once it is known to be current, else null. Merged into an up-to-date VLC headline.</summary>
+    public void SetYtDlp(string? note)
+    {
+        _ytDlp = note;
+        if (!_vlcCurrent) return;
+        TitleText.Text = _title;
+        SetDetail(_detail);
+        Combine();
+    }
+
+    private void Combine()
+    {
+        if (!_vlcCurrent || _ytDlp is null) return;
+        TitleText.Text = Strings.BothUpToDate;
+        SetDetail(Format.Join(_detail, _ytDlp));
     }
 
     public void RefreshTheme() => ApplyPhaseBrushes();

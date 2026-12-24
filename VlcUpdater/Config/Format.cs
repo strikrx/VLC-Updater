@@ -7,11 +7,12 @@ public static class Format
 {
     public const string Dot = "  \u00B7  ";
 
-    /// <summary>"20261021-0426" -> "Oct 21, 2026 · 04:26" (empty if it isn't a build folder name).</summary>
+    /// <summary>Folder names are UTC; shown in local time. "20261021-0426" -> "Oct 20, 2026 · 21:26" at UTC-7 (empty if it isn't a build folder name).</summary>
     public static string Pretty(string? folder) =>
         folder is not null &&
-        DateTime.TryParseExact(folder, "yyyyMMdd-HHmm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-            ? d.ToString("MMM d, yyyy \u00B7 HH:mm", CultureInfo.InvariantCulture)
+        DateTime.TryParseExact(folder, "yyyyMMdd-HHmm", CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
+            ? d.ToLocalTime().ToString("MMM d, yyyy \u00B7 HH:mm", CultureInfo.InvariantCulture)
             : "";
 
     /// <summary>"Today 14:02", "Yesterday 09:10", or "Nov 28, 14:02" for anything older.</summary>
@@ -48,6 +49,28 @@ public static class Format
     /// <summary>Joins the non-empty parts with a middle dot.</summary>
     public static string Join(params string?[] parts) =>
         string.Join(Dot, parts.Where(p => !string.IsNullOrEmpty(p)));
+}
+
+/// <summary>Timing around VideoLAN's daily publish.</summary>
+public static class Nightly
+{
+    private static DateTime Next(TimeSpan at, DateTime utcNow) =>
+        utcNow.Date + at > utcNow ? utcNow.Date + at : utcNow.Date.AddDays(1) + at;
+
+    public static DateTime ExpectedLocal() => Next(AppConfig.NightlyPublishUtc, DateTime.UtcNow).ToLocalTime();
+
+    /// <summary>Time until the next check: just after a publish, or the user's interval if that is sooner.</summary>
+    public static TimeSpan UntilCheck(TimeSpan interval)
+    {
+        var now = DateTime.UtcNow;
+        var publish = AppConfig.NightlyChecksUtc.Min(t => Next(t, now)) - now;
+        return publish < interval ? publish : interval;
+    }
+}
+
+public static class Season
+{
+    public static bool IsSnow => DateTime.Now is { Month: 12, Day: >= 15 } or { Month: 1, Day: 1 };
 }
 
 /// <summary>Segoe Fluent Icons glyphs used in code. (XAML uses the same codes inline, e.g. Glyph="&#xE72C;".)</summary>

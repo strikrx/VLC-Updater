@@ -63,17 +63,20 @@ public sealed partial class MainWindow
         if (check.Update is not { } info) return false;
 
         var canInstall = installed && !info.Flags.HasFlag(ReleaseFlags.Manual);
-        var later = _state.SelfUpdateLaterVersion == info.Version.ToString();
+        var later = _state.SelfUpdateLaterVersion == info.Version.ToString()
+                    && !info.Flags.HasFlag(ReleaseFlags.Security); // security releases keep asking
+        var wantsDialog = info.Flags.HasFlag(ReleaseFlags.Notes)
+                          || (_state.ShowWhatsNew && !info.Flags.HasFlag(ReleaseFlags.Quiet));
 
         // The full "What's new" dialog, once per version, unless the user already said "Later" to this one.
-        if (_state.ShowWhatsNew && !later && _promptedThisRun != info.Version.ToString())
+        if (wantsDialog && !later && _promptedThisRun != info.Version.ToString())
         {
             _promptedThisRun = info.Version.ToString();
             if (await ShowUpdateDialogAsync(info, canInstall))
                 return await InstallOrOpenAsync(info, canInstall);
         }
         // Dialog switched off: silent when automatic updating is on, a banner otherwise.
-        else if (canInstall && _state.AutoUpdateSelf && !_state.ShowWhatsNew && !later)
+        else if (canInstall && _state.AutoUpdateSelf && !wantsDialog && !later)
         {
             return await InstallOrOpenAsync(info, canInstall);
         }
@@ -114,7 +117,7 @@ public sealed partial class MainWindow
             await ShowDialogAsync(new WhatsNewDialog(Root.XamlRoot, Strings.UpdateDialogTitle(info.Version),
                 Strings.SelfUpdateRange(info.Version),
                 info.Notes.Length > 0 ? info.Notes : Strings.NoNotes,
-                primary: null, Strings.Close));
+                primary: null, Strings.Close, info.Flags, info.PageUrl));
         }
         catch { /* a dialog must never break the check flow */ }
     }
@@ -167,6 +170,7 @@ public sealed partial class MainWindow
         Status.Set(Strings.Restarting, Strings.RestartingDetail(info.Version), Phase.Working);
         Status.SetBar(true);
         if (info.Flags.HasFlag(ReleaseFlags.Clear)) { _state.ResetAtVersion = info.Version.ToString(); StateStore.Save(_state); }
+        if (info.Flags.HasFlag(ReleaseFlags.Recache)) { _state.ClearCacheAtVersion = info.Version.ToString(); StateStore.Save(_state); }
         Gate.ShowRestarting(); // only visible during a required update
         await _ytDlpTask; // never restart in the middle of a yt-dlp update
         SelfUpdater.LaunchInstaller(path);

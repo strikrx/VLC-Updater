@@ -6,7 +6,7 @@ Open it and it checks VideoLAN's nightly channel. If there is a newer build than
 the installer, verifies its SHA-512 and installs it silently over your existing VLC. Your VLC settings in
 `%APPDATA%\vlc` are never touched.
 
-**Requires:** Windows 10 1809 (build 17763) or newer, 64-bit or ARM64 (on 27.3)
+**Requires:** Windows 10 1809 (build 17763) or newer, 64-bit or ARM64 (on 27.4)
 
 ## yt-dlp tab
 Paste a link, pick video or audio, quality and folder, then press Download. Advanced options cover subtitles, trimming, playlists, SponsorBlock, cookies and more. If yt-dlp is missing, the tab offers to install it with winget. If only FFmpeg or Deno is missing, it installs them with winget.
@@ -57,7 +57,7 @@ Settings > *Check for new nightlies in the background* (installed copy only) cre
 
 - A run has no window: it looks for a newer nightly (and updater), shows **one** notification if there is one, and exits. It never installs anything.
 - Notifications have *Update now*, *Skip this build* and *Remind me later* buttons.
-- It stays quiet from 23:00 to 07:00, while installs are paused, and for skipped builds.
+- It notifies at any hour, but not while installs are paused or for skipped builds. A check missed while the PC was off runs once it is back on.
 - Turning it off, or uninstalling, removes the task and its two small per-user registry keys.
 
 ## Where builds come from
@@ -72,8 +72,9 @@ Windows Settings > Apps > VLC Updater. This removes everything the updater creat
 
 ## Portable mode
 
-Put a `portable.flag` file next to `VlcUpdater.exe` and all data is kept in a `Data` folder beside it. A portable copy never installs itself
-and never schedules anything. The release workflow no longer builds a portable zip.
+Download `VlcUpdater-Portable-<version>-x64.zip` (or `arm64`), unzip it somewhere you can write to and run `VlcUpdater.exe`.
+The `portable.flag` file in it means all data is kept in a `Data` folder beside it. A portable copy never installs itself
+and never schedules anything. To update, unzip the new version over the old folder; `Data` is kept.
 
 ---
 

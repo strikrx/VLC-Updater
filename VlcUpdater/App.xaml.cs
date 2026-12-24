@@ -23,7 +23,7 @@ public partial class App : Application
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(AppConfig.BackgroundMaxMinutes));
             // A pending #clear# waits for the window.
-            try { if (!DataReset.IsDue(StateStore.Load())) await BackgroundRun.RunAsync(notify: true, cts.Token); }
+            try { if (!SingleInstance.IsRunning() && !DataReset.IsDue(StateStore.Load())) await BackgroundRun.RunAsync(notify: true, cts.Token); }
             catch { /* offline, rate-limited, too slow ...: try again next time */ }
             finally { Environment.Exit(0); }
             return;

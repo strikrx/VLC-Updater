@@ -16,6 +16,13 @@ public sealed partial class MainWindow
     private void WireYtDlp()
     {
         var card = Settings.YtDlpSettings;
+        card.EnabledChanged += async (_, on) =>
+        {
+            _state.YtDlpEnabled = on;
+            _state.YtDlpAsked = true;
+            StateStore.Save(_state);
+            await ApplyYtDlpEnabledAsync();
+        };
         card.AutoChanged += (_, on) =>
         {
             _state.YtDlpAutoUpdate = on;
@@ -32,7 +39,46 @@ public sealed partial class MainWindow
     /// <param name="asked">true = the user pressed something: ignore the switch and the two-month pause.</param>
     private void StartYtDlp(bool asked = false)
     {
-        if (!_ytDlpBusy) _ytDlpTask = RunYtDlpAsync(asked, switchTo: null);
+        if (_state.YtDlpEnabled && !_ytDlpBusy) _ytDlpTask = RunYtDlpAsync(asked, switchTo: null);
+    }
+
+    /// <summary>The tab exists only when yt-dlp is switched on AND installed.</summary>
+    private async Task ApplyYtDlpEnabledAsync()
+    {
+        var found = _state.YtDlpEnabled && await Task.Run(YtDlp.Find) is not null;
+        if (_closed) return;
+        YtDlpNav.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
+        if (!found && NavIndex() == 3) Nav.SelectedItem = NavItems[0];
+        if (found && _state.LastTab == 3 && !_ytDlpTabRestored) Nav.SelectedItem = NavItems[3];
+        _ytDlpTabRestored = true;
+        if (!_state.YtDlpEnabled)
+        {
+            _downloadCts?.Cancel();
+            YtDlpBar.IsOpen = false;
+            Status.SetYtDlp(null);
+        }
+        else StartYtDlp();
+    }
+
+    private bool _ytDlpTabRestored;
+
+    /// <summary>Asked once at startup, only if yt-dlp is installed.</summary>
+    private async Task AskYtDlpOnceAsync()
+    {
+        if (_state.YtDlpAsked || await Task.Run(YtDlp.Find) is null) return;
+        var answer = await ShowDialogAsync(new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "Use the yt-dlp features?",
+            Content = "Updates yt-dlp, shows its status and adds a download tab. You can change this in Settings.",
+            PrimaryButtonText = "Keep on",
+            CloseButtonText = "Turn off",
+            DefaultButton = ContentDialogButton.Primary
+        });
+        _state.YtDlpEnabled = answer == ContentDialogResult.Primary;
+        _state.YtDlpAsked = true;
+        StateStore.Save(_state);
+        Settings.Load(_state);
     }
 
     private async Task RunYtDlpAsync(bool asked, string? switchTo)
@@ -76,8 +122,11 @@ public sealed partial class MainWindow
             if (_closed) return;
 
             if (!result.Ok) ShowYtDlp(result.Error!, InfoBarSeverity.Warning);
-            else ShowYtDlp(result.Changed ? Strings.YtDlpUpdated(result.From, result.Version!) : Strings.YtDlpUpToDate(result.Version!),
-                InfoBarSeverity.Success);
+            else if (_state.YtDlpEnabled) // success goes in the main status card, not a second banner
+            {
+                YtDlpBar.IsOpen = false;
+                Status.SetYtDlp(result.Changed ? $"yt-dlp updated to {result.Version}" : $"yt-dlp {result.Version}");
+            }
 
             // What is installed now: the update's own output says it; ask again only if it didn't.
             var (now, channel) = result.Ok && result.Channel is not null

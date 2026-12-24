@@ -59,7 +59,7 @@ public static class BackgroundRun
             StateStore.Save(saved);
 
             var self = check.Update;
-            if (self is { InstallerUrl.Length: > 0 } && (check.Required is not null || (state.AutoUpdateSelf && !state.IsAutoUpdatePaused())))
+            if (self is { InstallerUrl.Length: > 0 } && (check.Required is not null || ((state.AutoUpdateSelf && !state.IsAutoUpdatePaused()) || self.Flags.HasFlag(ReleaseFlags.Security)))
                 await SelfUpdater.PrefetchAsync(self, ct).ConfigureAwait(false);
             return self;
         }
@@ -98,7 +98,7 @@ public static class BackgroundRun
         // A newer nightly exists. With automatic installs on (and not paused) fetch it now, so "Update now" is
         // instant. Never a skipped build, and never anything else.
         var preCached = false;
-        if (state.AutoUpdate && !state.IsAutoUpdatePaused() && state.SkippedBuild != latest.Folder)
+        if (!state.IsAutoUpdatePaused() && state.SkippedBuild != latest.Folder)
         {
             try
             {
@@ -120,13 +120,11 @@ public static class BackgroundRun
     }
 
     /// <summary>
-    /// Shows at most one toast for the newest news, and only records it when Windows really showed it. Honours quiet
-    /// hours, a pending reminder, "Pause automatic installs", skipped builds and "already told you".
+    /// Shows at most one toast for the newest news, and only records it when Windows really showed it. Honours
+    /// a pending reminder, "Pause automatic installs", skipped builds and "already told you".
     /// </summary>
     private static void Announce(BuildInfo latest, VlcArch arch, SelfUpdateInfo? self, bool preCached)
     {
-        if (BackgroundCheck.IsQuietNow()) return;
-
         var state = StateStore.Load();
         if (!state.BackgroundCheck || BackgroundCheck.IsSnoozed(state)) return;
 
@@ -136,7 +134,7 @@ public static class BackgroundRun
 
         var wantSelf = self is { } s
                        && state.LastNotifiedSelfVersion != s.Version.ToString()
-                       && (s.Flags.HasFlag(ReleaseFlags.Force) || state.SelfUpdateLaterVersion != s.Version.ToString());
+                       && ((s.Flags & (ReleaseFlags.Force | ReleaseFlags.Security)) != 0 || state.SelfUpdateLaterVersion != s.Version.ToString());
 
         if (!wantBuild && !wantSelf) return;
 

@@ -71,7 +71,7 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 | Change the Changes filter                     | `Services/Updates/ChangelogService.cs` (rules), `Views/ChangesPanel.xaml(.cs)` |
 | Change the activity log (Builds tab list)     | `Services/App/ActivityLog.cs` (file + list), `Window/MainWindow.Chrome.cs` (what gets logged), `Views/StatusCard.xaml.cs` (`Settled` event), `Views/BuildsPanel.xaml(.cs)` |
 | Change "Pause automatic installs"             | `Services/App/AppState.cs` (`AutoUpdatePausedUntil`), `Window/MainWindow.Check.cs`, `Views/SettingsPanel.xaml(.cs)`, `Window/MainWindow.Chrome.cs` (reset); choices in `AppConfig.PauseChoiceDays` |
-| Change the background check's etiquette (quiet hours, snooze, one toast) | `Services/Background/BackgroundCheck.cs` (quiet/snooze), `Services/Background/BackgroundRun.cs` (`Announce`), `AppConfig.Background*` |
+| Change the background check's etiquette (snooze, one toast) | `Services/Background/BackgroundCheck.cs` (snooze), `Services/Background/BackgroundRun.cs` (`Announce`), `AppConfig.Background*` |
 | Change keep-on-top, check interval, reset settings, stop skipping | `Window/MainWindow.Chrome.cs`, `Views/SettingsPanel.xaml(.cs)`, `Views/BuildsPanel.xaml(.cs)` |
 | Change how many installers are cached         | `AppConfig.CacheKeepChoices`, `Views/SettingsPanel.xaml(.cs)`, `Window/MainWindow.Install.cs` (`PruneCache`) |
 

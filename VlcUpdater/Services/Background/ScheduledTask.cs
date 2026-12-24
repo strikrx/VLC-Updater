@@ -25,6 +25,13 @@ public static class ScheduledTask
         var start = DateTime.Now.AddMinutes(Random.Shared.Next(1, AppConfig.BackgroundJitterMinutes + 1))
             .ToString("yyyy-MM-dd'T'HH:mm:ss");
 
+        // "Z" boundaries are UTC, so they follow VideoLAN and not this PC's time zone or DST.
+        static string Daily(string boundary) =>
+            $"<CalendarTrigger><StartBoundary>{boundary}</StartBoundary><Enabled>true</Enabled>" +
+            "<RandomDelay>PT3M</RandomDelay><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>";
+        var today = DateTime.UtcNow.Date;
+        var daily = string.Concat(AppConfig.NightlyChecksUtc.Select(t => Daily($"{today + t:yyyy-MM-dd'T'HH:mm:ss}Z")));
+
         var xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -32,6 +39,7 @@ public static class ScheduledTask
                 <Description>Checks for a newer VLC nightly (and updater) and shows a notification. Made by VLC Updater; removed when you turn the option off or uninstall.</Description>
               </RegistrationInfo>
               <Triggers>
+                {daily}
                 <LogonTrigger>
                   <Enabled>true</Enabled>
                   <UserId>{user}</UserId>

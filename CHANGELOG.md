@@ -1,15 +1,22 @@
-# What's new in 27.3
+# What's new in 27.4
 
 ## New
-- A yt-dlp tab: paste a link, choose video or audio, quality and folder, then download. Includes presets, many more options and a format lookup.
-- Offers to install yt-dlp, and installs FFmpeg and Deno if they are missing.
-- Runs on Windows 10 (version 1809) or newer.
-- Mica Alt window background (Windows 11).
-- A new accent color picker, including custom colors.
+- A portable zip for x64 and ARM64.
+- A switch to turn off everything yt-dlp.
+- New commits show before and during an update, marked NEW until the next one.
+- A switch for the holiday snow, shown in season.
+- Release markers for security, quiet, pop-up notes and re-downloading installers.
 
 ## Improved
-- Smoother page changes.
+- Background checks follow VLC's nightly publish time.
+- Notifications arrive at any hour. A check missed while the PC was off runs once it is back on.
+- One status for VLC and yt-dlp, with the next expected nightly.
+- Build times show in your time zone.
+- Redrawn snow and a clearer What's new window.
+- The opened navigation pane moves the page over instead of covering it.
+- Copy list is an icon, and hiding merges and translations moved to Settings.
 
 ## Fixed
-- The opened navigation pane no longer shows the page through it.
-- Backgrounds that Windows can't draw now stay solid black.
+- "Installing" could stay up after VLC had already updated.
+- The commit list and count could stay stale after an update.
+- The yt-dlp tab is hidden when yt-dlp isn't installed.

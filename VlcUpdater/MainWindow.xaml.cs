@@ -52,7 +52,11 @@ public sealed partial class MainWindow : Window
         _state.AutoCheckHours = Math.Clamp(_state.AutoCheckHours, AppConfig.AutoCheckChoices.Min(), AppConfig.AutoCheckChoices.Max());
         ApplyAlwaysOnTop();
         RestoreTab();
-        StartSnow();
+        ApplySnow();
+        Changes.HideNoise = _state.HideNoise;
+        Settings.NoiseChanged += (_, on) => Changes.HideNoise = on;
+        Settings.SnowChanged += (_, _) => ApplySnow();
+        ClearCacheIfTagged();
         AppTitleBar.Subtitle = Format.Join(Net.CurrentVersion.ToString(), Elevation.IsElevated ? "Admin" : null);
         Gate.PrimaryClicked += async (_, _) => await UpdateFromGateAsync();
         Gate.CloseClicked += (_, _) => Close();
@@ -113,8 +117,6 @@ public sealed partial class MainWindow : Window
 
         WireYtDlp();
         WireDownloads();
-        Nav.PaneOpening += (_, _) => SetPaneSolid(true);
-        Nav.PaneClosed += (_, _) => SetPaneSolid(false);
 
         ThemeService.ListenToSystemAccent(() =>
         {
@@ -125,11 +127,11 @@ public sealed partial class MainWindow : Window
         });
 
         // Periodic check while the app stays open
-        _autoCheckTimer.Interval = TimeSpan.FromHours(_state.AutoCheckHours);
+        _autoCheckTimer.Interval = Nightly.UntilCheck(TimeSpan.FromHours(_state.AutoCheckHours));
         _autoCheckTimer.Tick += async (_, _) =>
         {
-            if (!_busy && (_state.AutoUpdate || RequiredVersion is not null))
-                await RunGuardedAsync(CheckFlowAsync);
+            ApplyCheckInterval(); // re-aim at the next publish
+            if (!_busy) await RunGuardedAsync(CheckFlowAsync); // installs only if automatic updates are on
         };
         _autoCheckTimer.Start();
 
@@ -153,7 +155,8 @@ public sealed partial class MainWindow : Window
             {
                 await ShowJustUpdatedAsync(); // after an update: what changed (once)
                 if (!_state.SetupDone) await RunSetupAsync();
-                StartYtDlp(); // alongside the VLC check
+                await AskYtDlpOnceAsync();
+                await ApplyYtDlpEnabledAsync(); // starts yt-dlp alongside the VLC check
             }
             await RunGuardedAsync(CheckFlowAsync);
 
@@ -203,10 +206,6 @@ public sealed partial class MainWindow : Window
     private object[] NavItems => [Nav.MenuItems[0], Nav.MenuItems[1], Nav.FooterMenuItems[0], YtDlpNav];
     private int NavIndex() => Array.IndexOf(NavItems, Nav.SelectedItem);
     private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
-
-    private void SetPaneSolid(bool solid) =>
-        ((SolidColorBrush)Root.Resources["NavigationViewDefaultPaneBackground"]).Color =
-            solid ? Windows.UI.Color.FromArgb(0xFF, 0x1C, 0x1C, 0x1C) : Microsoft.UI.Colors.Transparent;
 
     private void SetBusy(bool busy)
     {

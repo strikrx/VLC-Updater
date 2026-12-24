@@ -10,13 +10,30 @@ public sealed partial class YtDlpCard : UserControl
     private string? _selected;
 
     public event EventHandler<bool>? AutoChanged;
+    public event EventHandler<bool>? EnabledChanged;
     public event EventHandler? CheckRequested;
     public event EventHandler<string>? ChannelRequested;
 
     public YtDlpCard()
     {
         InitializeComponent();
+        EnableRow.Toggled += (_, _) =>
+        {
+            Body.Visibility = EnableRow.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            if (!_quiet) EnabledChanged?.Invoke(this, EnableRow.IsOn);
+        };
         AutoRow.Toggled += (_, _) => AutoChanged?.Invoke(this, AutoRow.IsOn);
+    }
+
+    public bool IsFeatureOn
+    {
+        set
+        {
+            _quiet = true;
+            EnableRow.IsOn = value;
+            Body.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            _quiet = false;
+        }
     }
 
     public bool IsAutoOn { set => AutoRow.IsOn = value; }

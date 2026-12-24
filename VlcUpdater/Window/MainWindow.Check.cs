@@ -81,7 +81,7 @@ public sealed partial class MainWindow
 
             if (have == latest.Folder)
             {
-                Status.Set(Strings.FirstRun, Strings.FirstRunDetail, Phase.Good);
+                Status.Set(Strings.FirstRun, Strings.FirstRunDetail, Phase.Good, vlcCurrent: true);
                 return;
             }
             // An older build: carry on below, so auto-update, pause and skip behave as usual.
@@ -94,7 +94,8 @@ public sealed partial class MainWindow
 
         if (vlc is not null && !archSwitch && string.CompareOrdinal(_state.InstalledBuild, latest.Folder) >= 0)
         {
-            Status.Set(Strings.UpToDate, Strings.UpToDateDetail(target), Phase.Good);
+            Status.Set(Strings.UpToDate, Format.Join(Strings.UpToDateDetail(target), Strings.NextNightly(Nightly.ExpectedLocal())),
+                Phase.Good, vlcCurrent: true);
             return;
         }
 
@@ -178,7 +179,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var key = $"{range.FromFolder}>{range.ToFolder}";
+        var key = $"{range.FromFolder}>{range.ToFolder}:{range.Pending}";
         if (key == _changesKey) return; // already showing this one
         _changesKey = key;
 

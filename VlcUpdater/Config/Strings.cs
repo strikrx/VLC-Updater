@@ -106,9 +106,6 @@ public static class Strings
     public const string YtDlpOff = "Automatic updates are off.";
     public const string YtDlpTimedOut = "The update timed out.";
     public const string YtDlpNoOutput = "yt-dlp didn't say what happened.";
-    public static string YtDlpUpToDate(string version) => $"Up to date ({version})";
-    public static string YtDlpUpdated(string? from, string to) =>
-        from is null ? $"Updated to {to}" : $"Updated from {from} to {to}";
     public static string YtDlpSwitching(string channel) => $"Switching to {channel}\u2026";
     public static string YtDlpInstalled(string? version, string? channel) =>
         version is null ? "Installed, but the version couldn't be read."
@@ -176,6 +173,8 @@ public static class Strings
     public const string LastUpdate = "What changed in your last update";
     public const string BehindCaption = "commits behind";
     public const string BehindNone = "you're current";
+    public const string BothUpToDate = "VLC and yt-dlp are up to date";
+    public static string NextNightly(DateTime at) => $"next nightly around {at:ddd HH:mm}";
     public const string OtherArea = "Other";
     /// <summary>Heading of an area group on the Changes tab, e.g. "Qt · 12".</summary>
     public static string AreaHeader(string area, int n) =>
@@ -238,7 +237,6 @@ public static class Strings
     public const string ResetConfirm = "Reset everything";
     public const string ResetPending = "Reset is waiting";
     public const string ResetPendingDetail = "Close VLC Updater and open it again to finish.";
-    public const string CopyList = "Copy list";
     public const string CopyId = "Copy commit ID";
     public const string CopyTitle = "Copy title";
     public const string CopyLink = "Copy link";

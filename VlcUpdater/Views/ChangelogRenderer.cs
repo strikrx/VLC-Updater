@@ -47,11 +47,16 @@ public static class ChangelogRenderer
         return host;
     }
 
-    private static TextBlock Section(string title)
+    private static Border Section(string title)
     {
-        var t = Block(title, "BodyStrongTextBlockStyle", 14);
+        var t = Block(title, "BodyStrongTextBlockStyle", 0);
         t.Foreground = (Brush)Application.Current.Resources["VnuBrandBrush"];
-        return t;
+        return new Border
+        {
+            Child = t, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 2),
+            Padding = new Thickness(10, 2, 10, 3), CornerRadius = new CornerRadius(10),
+            Background = (Brush)Application.Current.Resources["VnuBrandTintBrush"]
+        };
     }
 
     private static TextBlock Block(string text, string style, double top)

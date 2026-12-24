@@ -39,6 +39,8 @@ public sealed partial class SettingsPanel : UserControl
     public event EventHandler? BackgroundCheckNowRequested;
 
     public event EventHandler? HighlightChanged;
+    public event EventHandler<bool>? NoiseChanged;
+    public event EventHandler<bool>? SnowChanged;
     public event EventHandler? BackdropChanged;
     public event EventHandler? SetupRequested;
     public event EventHandler? RebuildCacheRequested;
@@ -70,6 +72,8 @@ public sealed partial class SettingsPanel : UserControl
             Save(s => s.HighlightChanges = HighlightRow.IsOn);
             HighlightChanged?.Invoke(this, EventArgs.Empty);
         };
+        NoiseRow.Toggled += (_, _) => { Save(s => s.HideNoise = NoiseRow.IsOn); NoiseChanged?.Invoke(this, NoiseRow.IsOn); };
+        SnowRow.Toggled += (_, _) => { if (_loading) return; Save(s => s.Snow = SnowRow.IsOn); SnowChanged?.Invoke(this, SnowRow.IsOn); };
         Admin.RemoveShortcutChanged += (_, on) => Save(s => s.RemoveVlcShortcut = on);
         Admin.RebuildCacheRequested += (_, _) => RebuildCacheRequested?.Invoke(this, EventArgs.Empty);
         TopRow.Toggled += (_, _) =>
@@ -94,6 +98,10 @@ public sealed partial class SettingsPanel : UserControl
         LaunchRow.IsOn = state.LaunchAfterUpdate;
         SelfRow.IsOn = state.AutoUpdateSelf;
         YtDlpGroup.IsAutoOn = state.YtDlpAutoUpdate;
+        YtDlpGroup.IsFeatureOn = state.YtDlpEnabled;
+        NoiseRow.IsOn = state.HideNoise;
+        SnowRow.IsOn = state.Snow;
+        SnowRow.Visibility = Season.IsSnow ? Visibility.Visible : Visibility.Collapsed;
         PreRow.IsOn = state.AllowPreRelease;
         WhatsNewRow.IsOn = state.ShowWhatsNew;
         TopRow.IsOn = state.AlwaysOnTop;
@@ -362,6 +370,7 @@ public sealed partial class SettingsPanel : UserControl
         BgOptions.Visibility = _state.BackgroundCheck ? Visibility.Visible : Visibility.Collapsed;
         var items = BgIntervalPicker.Items.OfType<ComboBoxItem>().ToList();
         BgIntervalPicker.SelectedItem = items.FirstOrDefault(i => (int)i.Tag == _state.BackgroundEveryHours) ?? items[1];
+        if (Portable.IsPortable) BgRow.Visibility = BgOptions.Visibility = Visibility.Collapsed;
         BgRow.Hint = SelfUpdater.IsInstalledCopy() ? "" : Strings.BackgroundInstalledOnly;
         _loading = outer;
 

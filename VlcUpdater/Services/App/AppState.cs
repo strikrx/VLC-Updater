@@ -77,6 +77,16 @@ public sealed class AppState
     public bool RemoveVlcShortcut { get; set; }
 
     public bool SetupDone { get; set; }
+    /// <summary>false = no yt-dlp anywhere: no tab, no update, no status.</summary>
+    public bool YtDlpEnabled { get; set; } = true;
+    /// <summary>The one-time "keep yt-dlp features?" question was answered.</summary>
+    public bool YtDlpAsked { get; set; }
+    /// <summary>Hide merge and translation commits from the list.</summary>
+    public bool HideNoise { get; set; }
+    /// <summary>Seasonal snow (the switch only shows in season).</summary>
+    public bool Snow { get; set; } = true;
+    /// <summary>#recache#: clear cached VLC installers once this updater version is running.</summary>
+    public string? ClearCacheAtVersion { get; set; }
     /// <summary>"black" (OLED, default), "mica", "micaalt" or "acrylic".</summary>
     public string Backdrop { get; set; } = "black";
 
