@@ -1,0 +1,95 @@
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml;
+using VlcUpdater.Services;
+using VlcUpdater.Views;
+
+namespace VlcUpdater;
+
+/// <summary>The multi-step first-run setup. Also reachable from Settings.</summary>
+public sealed partial class MainWindow
+{
+    private async Task RunSetupAsync()
+    {
+        static ToggleSwitch Switch(string header, bool on) => new() { Header = header, IsOn = on };
+        var auto = Switch("Install VLC updates automatically", _state.AutoUpdate);
+        var launch = Switch("Open VLC after an update", _state.LaunchAfterUpdate);
+        var background = Switch("Notify me about new nightlies in the background", _state.BackgroundCheck);
+        var self = Switch("Keep VLC Updater itself up to date", _state.AutoUpdateSelf);
+        (string Title, string Text, ToggleSwitch[] Switches)[] pages =
+        [
+            ("Welcome to VLC Updater", "A few quick choices. Everything can be changed later in Settings.", []),
+            ("VLC updates", "How should new nightlies be handled?", [auto, launch, background]),
+            ("This updater", "Should VLC Updater keep itself up to date?", [self]),
+            ("All set", "Press Finish to save and check for the latest VLC nightly.", [])
+        ];
+
+        var page = 0;
+        var panel = new StackPanel { Spacing = 12, MinWidth = 380 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot, Content = panel,
+            CloseButtonText = "Skip setup", DefaultButton = ContentDialogButton.Primary
+        };
+        void Show()
+        {
+            var p = pages[page];
+            dialog.Title = p.Title;
+            panel.Children.Clear();
+            panel.Children.Add(new TextBlock { Text = $"Step {page + 1} of {pages.Length}. {p.Text}", TextWrapping = TextWrapping.Wrap });
+            foreach (var s in p.Switches) panel.Children.Add(s);
+            dialog.PrimaryButtonText = page == pages.Length - 1 ? "Finish" : "Next";
+            dialog.SecondaryButtonText = page > 0 ? "Back" : "";
+        }
+        dialog.PrimaryButtonClick += (_, e) => { if (page < pages.Length - 1) { e.Cancel = true; page++; Show(); } };
+        dialog.SecondaryButtonClick += (_, e) => { e.Cancel = true; page--; Show(); };
+        Show();
+        var finished = await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+
+        _state.SetupDone = true;
+        var backgroundChanged = finished && background.IsOn != _state.BackgroundCheck;
+        if (finished)
+        {
+            _state.AutoUpdate = auto.IsOn;
+            _state.LaunchAfterUpdate = launch.IsOn;
+            _state.BackgroundCheck = background.IsOn;
+            _state.AutoUpdateSelf = self.IsOn;
+        }
+        StateStore.Save(_state);
+        Settings.Load(_state);
+        if (backgroundChanged) await ApplyBackgroundSwitchAsync(_state.BackgroundCheck);
+    }
+}
+
+/// <summary>
+/// First run with VLC already installed: the updater has no record of which nightly that is, so it asks once.
+/// Yes = the newest. No = install the newest. "I don't know" = help find the build date in VLC's About box;
+/// "Skip this" (or a date that matches nothing) installs the newest, because a possibly-old build is the riskier guess.
+/// The question is asked again on the next launch if nothing was installed or recorded. Wording lives in Strings.cs.
+/// </summary>
+public sealed partial class MainWindow
+{
+    /// <summary>The nightly that is installed, or null when it isn't known and the newest should be installed.</summary>
+    private async Task<string?> IdentifyInstalledAsync(BuildInfo latest, VlcArch target, IReadOnlyList<string> folders)
+    {
+        var result = await ShowDialogAsync(new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = Strings.FirstRunQuestion,
+            Content = Strings.FirstRunQuestionBody(latest.Folder, target),
+            PrimaryButtonText = Strings.AnswerYes,
+            SecondaryButtonText = Strings.AnswerNo,
+            CloseButtonText = Strings.AnswerUnsure,
+            DefaultButton = ContentDialogButton.Close // Enter never installs anything from here
+        });
+
+        if (result == ContentDialogResult.Primary) return latest.Folder;
+        if (result == ContentDialogResult.Secondary) return null;
+
+        var dialog = new BuildDateDialog(Root.XamlRoot, folders);
+        dialog.OpenVlcRequested += (_, _) =>
+        {
+            try { VlcProcess.Launch(); } catch { /* they can open it themselves */ }
+        };
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary ? dialog.Matched : null;
+    }
+}
