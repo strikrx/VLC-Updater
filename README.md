@@ -122,7 +122,7 @@ GitHub Release. The major number follows the year. To ship:
 Details:
 
 - The default is **Publish a release**, x64 only. Other choices: pre-release, drafts, and *Test build* (publishes nothing).
-  Tick *ARM64* only if you need that installer.
+  ARM64 is built by default. Untick *Build ARM64* to skip it.
 - Release tags: see below.
 - Checks along the way: `VERSION` must look like `1.2.3` and not be older than the latest release, the `CHANGELOG.md` heading must match,
   the published exe's CPU type must match, the x64 installer is smoke-tested (install, reinstall, uninstall), and after publishing

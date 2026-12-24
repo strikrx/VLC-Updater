@@ -1,6 +1,6 @@
 # AGENTS.md — start here
 
-WinUI 3 app (.NET 11, Windows App SDK 2.x, Windows 10 1809 (build 17763) or newer, x64; ARM64 only when asked for) that keeps VLC's nightly build current.
+WinUI 3 app (.NET 11, Windows App SDK 2.x, Windows 10 1809 (build 17763) or newer, x64 and ARM64; ARM64 is on unless unticked) that keeps VLC's nightly build current.
 Personal tool for 1-2 PCs: keep it small, stable and quiet. Fixing and polishing beats adding features nobody asked for.
 Repo and releases: https://github.com/strikrx/VLC-Updater (`AppConfig.Repo`).
 This file is a guide, not a contract. Open the file you need (see the map) instead of reading the whole repo.

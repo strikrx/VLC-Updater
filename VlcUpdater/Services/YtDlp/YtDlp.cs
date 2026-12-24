@@ -76,7 +76,7 @@ public sealed record DownloadRequest
     public string Extra { get; init; } = "";
 }
 
-public sealed record DownloadProgress(double? Percent, string Detail);
+public sealed record YtDlpProgress(double? Percent, string Detail);
 
 public sealed record DownloadResult(bool Ok, string? File, int Count, string? Error);
 

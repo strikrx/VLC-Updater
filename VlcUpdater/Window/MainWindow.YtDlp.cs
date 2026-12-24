@@ -247,7 +247,7 @@ public sealed partial class MainWindow
             var exe = await Task.Run(YtDlp.Find);
             if (exe is null) { await RefreshYtDlpPageAsync(); YtDlpPage.SetProgress(0, Strings.YtDlpNotFound); return; }
 
-            var progress = new Progress<DownloadProgress>(p =>
+            var progress = new Progress<YtDlpProgress>(p =>
             {
                 if (ReferenceEquals(_downloadCts, cts) && !cts.IsCancellationRequested) YtDlpPage.SetProgress(p.Percent, p.Detail);
             });

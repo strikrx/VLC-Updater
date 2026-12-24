@@ -13,7 +13,7 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <!-- x64 is the build that matters. ARM64 still compiles, but CI only builds it when you tick the box.
+    <!-- CI builds x64 and ARM64. ARM64 is on unless you untick it (best-effort: x64 still releases if it fails).
          CI publishes with -r win-<arch> -p:Platform=<arch>. A plain IDE build defaults to x64. -->
     <Platforms>x64;ARM64</Platforms>
     <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
