@@ -1,7 +1,7 @@
 name: Build & Release
 
 # Manual only: Actions > Build & Release > Run workflow. Just press the green button:
-# the default publishes a release of the version in VERSION (x64 only). ARM64 is built only if you tick it.
+# the default publishes a release of the version in VERSION (x64 and ARM64). Untick ARM64 to skip it.
 run-name: "${{ inputs.mode || 'Pull request check' }}"
 
 on:
@@ -79,7 +79,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ inputs.mode || 'Test build (publishes nothing)' }}
-          WANT_ARM64: ${{ inputs.arm64 }}
+          WANT_ARM64: ${{ github.event_name != 'workflow_dispatch' || inputs.arm64 }}
         run: |
           set -euo pipefail
 
@@ -135,7 +135,7 @@ jobs:
             fi
           fi
 
-          # Build matrix: x64 is required, ARM64 only when asked for (and then best-effort).
+          # Build matrix: x64 is required; ARM64 is on unless unticked (and best-effort).
           if [[ "$WANT_ARM64" == "true" ]]; then
             matrix='{"include":[{"arch":"x64","platform":"x64","experimental":false},{"arch":"arm64","platform":"ARM64","experimental":true}]}'
           else
@@ -166,7 +166,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------------------------
-  # Windows 10 (1809) or newer, 64-bit. ARM64 is built only when asked for, and is best-effort: if it fails,
+  # Windows 10 (1809) or newer, 64-bit. ARM64 is built unless unticked, and is best-effort: if it fails,
   # x64 still releases.
   # ---------------------------------------------------------------------------------------------
   build:
