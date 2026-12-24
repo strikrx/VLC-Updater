@@ -97,7 +97,7 @@ public sealed partial class MainWindow
 
     private void RestoreTab()
     {
-        if (_state.LastTab > 0 && _state.LastTab < 3) // the yt-dlp tab is restored once it is shown Nav.SelectedItem = NavItems[_state.LastTab];
+        if (_state.LastTab > 0 && _state.LastTab < 3) Nav.SelectedItem = NavItems[_state.LastTab]; // the yt-dlp tab is restored once it is shown
     }
 
     private void SaveWindow()
