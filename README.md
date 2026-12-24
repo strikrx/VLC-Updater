@@ -19,7 +19,7 @@ Silent install: `VlcUpdater-Setup-X.Y.Z-x64.exe /VERYSILENT` (add `/relaunch=1` 
 ## What it does
 
 - **Checks and installs on open.** Downloads while VLC keeps running and closes VLC only right before installing,
-  or waits for you to close it. Prefer control? Turn automatic installs off and you get an *Update now* button.
+  then force closes it without asking. Prefer control? Turn automatic installs off and you get an *Update now* button.
 - **Tough downloads.** Resumes after a dropped connection or a stall, retries with backoff, shows speed and time left.
 - **Changes tab.** The VLC commits between your build and the newest, grouped by area, with a filter. A *Behind* tile counts them.
 - **Builds tab.** Install any of the 15 newest builds, undo the last update (works offline from the cache), skip a broken
@@ -27,8 +27,10 @@ Silent install: `VlcUpdater-Setup-X.Y.Z-x64.exe /VERYSILENT` (add `/relaunch=1` 
 - **First run.** Asks *Is this the latest nightly?* and shows where VLC keeps its build date if you don't know.
 - **Changed digits.** Build numbers show red for what goes and green for what comes in.
 - **Comfort settings.** Pause automatic installs for 1, 7 or 30 days, keep the window on top, set the check interval,
-  pick an accent color, or reset everything.
+  pick an accent color, or reset everything (clears all saved data and restarts).
 - **Administrator tools** (start the app with *Run as administrator*): rebuild VLC's plugin cache and remove its desktop shortcut after updates.
+- **yt-dlp.** If it is on your PATH, `yt-dlp -U` runs each time the app opens and a banner shows the result. Settings switches between
+  stable, nightly and master. If it isn't found, the app waits two months (or until the updater itself is updated) before looking again.
 - **Self-update** from this repo's GitHub Releases (see below).
 - **Seasonal touch.** Light snow from December 15 to January 1.
 
@@ -137,6 +139,7 @@ Tick the workflow toggles, or edit a release on GitHub and put the tag **on its 
 | `#clearf#`, `#manualf#` | The same, and forced. |
 
 Tags count even if a user skips that version. Removing a `#force#` tag lifts the block on the next successful check.
+A forced update installs by itself even when self-update is off (27.2.1 and newer; 27.2 shows the lock screen with an *Update now* button).
 Only 27.2 and newer understand tags. See [DEPENDENCIES.md](DEPENDENCIES.md) for versions.
 
 ### Installer

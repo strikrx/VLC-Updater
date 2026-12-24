@@ -1,15 +1,18 @@
-# What's new in 27.2
+# What's new in 27.2.1
 
 ## New
-- New layout with a Windows 11 title bar and side navigation.
-- Choose a Black, Mica or Acrylic window background.
-- A release can require an update, reset saved data or ask for a manual download.
+- yt-dlp updating is back. It runs each time the app opens and shows a banner with the result. If yt-dlp isn't installed, it waits two months before looking again. Turn it off in Settings.
+- A required update now fills the whole window.
+- Switch yt-dlp between stable, nightly and master, with each channel's newest version shown.
 
 ## Improved
-- Settings are grouped into expandable sections.
-- The window can be maximized and used with snap layouts.
-- Refreshed setup design.
-- Windows 11 24H2 and 25H2 support ends October 12, 2027.
+- VLC is force closed before an update, without asking. The "wait for VLC" setting is gone.
+- The side navigation starts compact.
+- "Reset everything" now clears all saved data, then restarts the app.
+- Clearer messages when GitHub's hourly limit is reached. The app makes no more than 60 requests an hour.
 
-## Removed
-- The yt-dlp updater, winget upgrades and the Tools tab.
+## Fixed
+- Required updates install even with "Keep this updater up to date" off.
+- A required update that fails no longer risks reinstalling over and over.
+- "VLC is running" no longer stops an update.
+- The status card asks for permission only while Windows is waiting for it, and the prompt is tied to the app window.

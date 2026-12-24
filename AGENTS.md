@@ -60,7 +60,8 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 | Change portable behaviour                     | `Services/App/Portable.cs` (marker file, data folder); CI "Package portable zip" step |
 | Change skip-build / install history           | `Window/MainWindow.Check.cs`, `Window/MainWindow.Install.cs`, `Views/ActionBar.xaml(.cs)`, `Views/BuildsPanel.xaml(.cs)` |
 | Change "Undo last update"                     | `Window/MainWindow.Undo.cs`, `Views/ActionBar.xaml(.cs)` (needs `PreviousBuild/Hash/Arch` in `AppState`) |
-| Change "wait for VLC to close" / the VLC-running dialog | `Window/MainWindow.Vlc.cs`; poll/grace times in `Config/AppConfig.cs` |
+| Change how VLC is closed before an install | `Window/MainWindow.Vlc.cs`; poll times in `Config/AppConfig.cs` |
+| Change yt-dlp updating / channels | `Services/YtDlp/`, `Window/MainWindow.YtDlp.cs`, `Views/YtDlpCard.xaml(.cs)` |
 | Change the first-run "Is this the latest?" question | `Window/MainWindow.FirstRun.cs`, `Window/MainWindow.Check.cs`; date help in `Views/BuildDateDialog.xaml(.cs)`, `Config/BuildDate.cs` |
 | Change the red/green changed digits            | `Window/MainWindow.Ui.cs`, `Config/BuildDiff.cs`, `Views/BuildTiles.xaml.cs` |
 | Change administrator-only tools                | `Services/Vlc/AdminTools.cs`, `Services/App/Elevation.cs`, `Views/AdminCard.xaml(.cs)`, `Window/MainWindow.Admin.cs` |
