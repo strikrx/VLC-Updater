@@ -181,16 +181,27 @@ public sealed partial class UpdateService
         Net.FindChecksum(await Net.GetTextAsync(build.ShaUrl, ct).ConfigureAwait(false), build.ExeName)
         ?? throw new InvalidOperationException("SHA512SUM has no entry for the installer.");
 
-    /// <summary>NSIS silent install over the existing install. Never uninstalls, so %APPDATA%\vlc is untouched.</summary>
-    public static async Task<int> InstallAsync(string installerPath)
+    /// <summary>
+    /// NSIS silent install over the existing install. Never uninstalls, so %APPDATA%\vlc is untouched.
+    /// <paramref name="owner"/> ties the UAC prompt to our window; <paramref name="started"/> runs once it is approved.
+    /// </summary>
+    public static async Task<int> InstallAsync(string installerPath, IntPtr owner, Action started)
     {
         var psi = new ProcessStartInfo(installerPath, "/S")
         {
             UseShellExecute = true,
-            Verb = "runas" // one UAC prompt; the app itself stays unelevated
+            Verb = "runas", // one UAC prompt; the app itself stays unelevated
+            ErrorDialog = true, // required for the owner window to be used
+            ErrorDialogParentHandle = owner
         };
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start the installer.");
-        await p.WaitForExitAsync().ConfigureAwait(false);
+        // Off the UI thread: Start doesn't return until the prompt is answered.
+        using var p = await Task.Run(() => Process.Start(psi))
+                      ?? throw new InvalidOperationException("Couldn't start the installer.");
+        started();
+
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(AppConfig.InstallMaxMinutes));
+        try { await p.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException) { throw new TimeoutException(Strings.InstallerStuck(AppConfig.InstallMaxMinutes)); }
         return p.ExitCode;
     }
 }

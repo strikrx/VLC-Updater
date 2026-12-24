@@ -40,7 +40,6 @@ public static class Strings
     public const string DateNoMatch = "No nightly matches this date. The newest one will be installed.";
     public static string DateMatch(string folder) => $"Matches nightly {folder}.";
     public const string WasPrefix = "was ";
-    public const string CloseVlcFirst = "Close VLC, then try again.";
     public const string RebuildingCache = "Rebuilding the VLC plugin cache\u2026";
     public const string CacheRebuilt = "Plugin cache rebuilt";
     public const string NoCacheGen = "vlc-cache-gen.exe wasn't found in Program Files\\VideoLAN\\VLC.";
@@ -61,9 +60,7 @@ public static class Strings
     public const string Verifying = "Verifying download\u2026";
     public const string VerifyingDetail = "Checking SHA512";
     public const string ClosingVlc = "Closing VLC\u2026";
-    public const string ClosingVlcDetail = "Waiting for it to shut down cleanly.";
     public const string Installing = "Installing\u2026";
-    public const string InstallingDetail = "Approve the UAC prompt to continue.";
     public const string Retrying = "Retrying the install\u2026";
     public static string RetryDetail(int code) => $"The installer exited with code {code}. Trying once more.";
     public static string InstallFailed(int code) => $"The VLC installer exited with code {code}.";
@@ -91,23 +88,35 @@ public static class Strings
     public const string CancelledDetail = "Nothing was installed. A partly downloaded file is kept and will resume next time.";
     public const string LeftAsIs = "VLC was left as it is.";
     public const string UpdateCancelled = "Update cancelled";
-    public const string VlcStillRunning = "VLC is still running. Close it and press Update now.";
     public const string UacDeclined = "The UAC prompt was declined.";
     public const string Timeout = "The server took too long";
     public const string TimeoutDetail = "Check your connection and press Check again.";
     public const string WentWrong = "Something went wrong";
 
-    // ---- VLC running dialogs ----
-    public const string VlcRunningTitle = "VLC is running";
-    public const string VlcRunningBody = "VLC has to close before it can be updated. I can close it gently and reopen it when the update is done, or wait until you close it yourself.";
-    public const string CloseAndUpdate = "Close VLC and update";
-    public const string WaitForClose = "Wait until VLC closes";
-    public const string WaitingForVlc = "Waiting for VLC to close\u2026";
-    public static string WaitingForVlcDetail(string folder) =>
-        $"{folder} is ready. It installs as soon as you close VLC. Keep this window open, or press Cancel.";
-    public const string VlcStuckTitle = "VLC isn't closing";
-    public const string VlcStuckBody = "It may be busy or showing a prompt. Force it to close? Anything unsaved in VLC will be lost.";
-    public const string ForceClose = "Force close";
+    // ---- closing VLC and installing ----
+    public const string ClosingVlcDetail = "Force closing it so the update can install.";
+    public const string WaitingForPermission = "Waiting for Windows permission. If you don't see the prompt, check the taskbar.";
+    public const string InstallerRunning = "VLC's installer is running.";
+    public static string InstallerStuck(int minutes) =>
+        $"VLC's installer hasn't finished after {minutes} minutes. Restart the PC, then press Update now.";
+
+    // ---- yt-dlp ----
+    public const string YtDlpNotFound = "yt-dlp wasn't found on this PC.";
+    public const string YtDlpElevated = "Not run while this app is open as administrator.";
+    public const string YtDlpTimedOut = "The update timed out.";
+    public const string YtDlpNoOutput = "yt-dlp didn't say what happened.";
+    public static string YtDlpUpToDate(string version) => $"Up to date ({version})";
+    public static string YtDlpUpdated(string? from, string to) =>
+        from is null ? $"Updated to {to}" : $"Updated from {from} to {to}";
+    public static string YtDlpSwitching(string channel) => $"Switching to {channel}\u2026";
+    public static string YtDlpInstalled(string? version, string? channel) =>
+        version is null ? "Installed, but the version couldn't be read."
+        : channel is null ? $"Installed: {version}. Channel unknown."
+        : $"Installed: {version}";
+    public static string YtDlpMissing(DateTime next) => $"Not found. The next automatic look is {next:d}.";
+    public static string YtDlpChannelRow(string channel, string? latest) =>
+        $"{channel}{Format.Dot}latest {latest ?? "unavailable"}";
+
     public static string SwitchDialogTitle(VlcArch to) => $"Switch VLC to the {to.Label()} build?";
     public static string SwitchDialogBody(VlcArch from, VlcArch to) =>
         $"VLC on this PC is {from.Label()}. This installs the {to.Label()} nightly instead. " +

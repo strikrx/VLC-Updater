@@ -42,13 +42,15 @@ public sealed partial class SettingsPanel : UserControl
     public event EventHandler? SetupRequested;
     public event EventHandler? RebuildCacheRequested;
 
+    /// <summary>The yt-dlp group; MainWindow.YtDlp.cs listens to it and fills it in.</summary>
+    public YtDlpCard YtDlpSettings => YtDlpGroup;
+
     public SettingsPanel()
     {
         InitializeComponent();
 
         AutoRow.Toggled += (_, _) => Save(s => s.AutoUpdate = AutoRow.IsOn);
         LaunchRow.Toggled += (_, _) => Save(s => s.LaunchAfterUpdate = LaunchRow.IsOn);
-        WaitRow.Toggled += (_, _) => Save(s => s.WaitForVlc = WaitRow.IsOn);
         SelfRow.Toggled += (_, _) => Save(s => s.AutoUpdateSelf = SelfRow.IsOn);
         WhatsNewRow.Toggled += (_, _) => Save(s => s.ShowWhatsNew = WhatsNewRow.IsOn);
         PreRow.Toggled += (_, _) =>
@@ -83,8 +85,8 @@ public sealed partial class SettingsPanel : UserControl
         _loading = true;
         AutoRow.IsOn = state.AutoUpdate;
         LaunchRow.IsOn = state.LaunchAfterUpdate;
-        WaitRow.IsOn = state.WaitForVlc;
         SelfRow.IsOn = state.AutoUpdateSelf;
+        YtDlpGroup.IsAutoOn = state.YtDlpAutoUpdate;
         PreRow.IsOn = state.AllowPreRelease;
         WhatsNewRow.IsOn = state.ShowWhatsNew;
         TopRow.IsOn = state.AlwaysOnTop;

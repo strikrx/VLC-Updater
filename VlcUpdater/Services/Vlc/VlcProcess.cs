@@ -34,8 +34,13 @@ public static class VlcProcess
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
     }
 
-    /// <summary>Asks VLC to close like a user would (lets it save its settings).</summary>
-    public static void CloseGently() => ForEach(p => p.CloseMainWindow());
+    /// <summary>true if a VLC process has a window on screen (not just a leftover in the background).</summary>
+    public static bool HasWindow()
+    {
+        var found = false;
+        ForEach(p => found |= p.MainWindowHandle != IntPtr.Zero);
+        return found;
+    }
 
     public static void Kill() => ForEach(p => p.Kill(entireProcessTree: true));
 

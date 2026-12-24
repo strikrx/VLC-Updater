@@ -51,35 +51,33 @@ public sealed partial class MainWindow
         // Get the installer first while VLC keeps running: only close it right before installing.
         var installer = await EnsureInstallerAsync(build);
 
-        var (closed, wasRunning) = await PrepareVlcAsync(build);
-        if (!closed)
-        {
-            Status.Set(Strings.UpdateCancelled, Strings.VlcStillRunning, Phase.Warn);
-            _pending = build;
-            return;
-        }
+        var wasRunning = await CloseVlcAsync();
 
         var installed = false;
+        var stuck = false;
         try
         {
-            Status.Set(Strings.Installing, Elevation.IsElevated ? null : Strings.InstallingDetail, Phase.Working);
-            Status.SetBar(true);
-
-            var code = await UpdateService.InstallAsync(installer);
+            var code = await RunInstallerAsync(installer);
             if (code != 0)
             {
                 Status.Set(Strings.Retrying, Strings.RetryDetail(code), Phase.Working);
                 await Task.Delay(2000, Ct);
-                code = await UpdateService.InstallAsync(installer);
+                await CloseVlcAsync(); // it may have been opened again
+                code = await RunInstallerAsync(installer);
             }
             if (code != 0) throw new InvalidOperationException(Strings.InstallFailed(code));
 
             installed = true;
         }
+        catch (TimeoutException)
+        {
+            stuck = true; // the installer may still be working: don't start VLC on top of it
+            throw;
+        }
         finally
         {
             // If we closed VLC and then the install failed or UAC was declined, put the user's VLC back.
-            if (!installed && wasRunning)
+            if (!installed && !stuck && wasRunning)
             {
                 try { VlcProcess.Launch(); } catch (Exception ex) { CrashLog.Write(ex); } // keep the real error
             }
@@ -120,6 +118,16 @@ public sealed partial class MainWindow
         {
             try { VlcProcess.Launch(); } catch (Exception ex) { CrashLog.Write(ex); } // the update itself worked
         }
+    }
+
+    /// <summary>Says "waiting for permission" only until Windows has actually started the installer.</summary>
+    private Task<int> RunInstallerAsync(string installer)
+    {
+        Status.Set(Strings.Installing, Elevation.IsElevated ? Strings.InstallerRunning : Strings.WaitingForPermission, Phase.Working);
+        Status.SetBar(true);
+        Activate(); // the prompt opens in front only if its owner is in front; otherwise it flashes on the taskbar
+        return UpdateService.InstallAsync(installer, WinRT.Interop.WindowNative.GetWindowHandle(this),
+            () => { if (!_closed) Status.SetDetail(Strings.InstallerRunning); });
     }
 
     /// <summary>Trims the offline cache to the user's setting. The installers of the current and the previous build are never deleted.</summary>

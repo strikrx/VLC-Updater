@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         _state.Backdrop = d.Backdrop;
         _state.AutoUpdate = d.AutoUpdate;
         _state.LaunchAfterUpdate = d.LaunchAfterUpdate;
-        _state.WaitForVlc = d.WaitForVlc;
+        _state.YtDlpAutoUpdate = d.YtDlpAutoUpdate;
         _state.CacheKeep = d.CacheKeep;
         _state.AutoCheckHours = d.AutoCheckHours;
         _state.AlwaysOnTop = d.AlwaysOnTop;

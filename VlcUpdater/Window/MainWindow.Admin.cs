@@ -9,11 +9,7 @@ public sealed partial class MainWindow
     private async Task RebuildPluginCacheAsync()
     {
         if (!Elevation.IsElevated) return;
-        if (VlcProcess.IsRunning())
-        {
-            Status.Set(Strings.VlcRunningTitle, Strings.CloseVlcFirst, Phase.Warn);
-            return;
-        }
+        await CloseVlcAsync();
         Status.Set(Strings.RebuildingCache, null, Phase.Working);
         await AdminTools.RebuildPluginCacheAsync(Ct);
         Status.Set(Strings.CacheRebuilt, null, Phase.Good);

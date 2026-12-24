@@ -57,9 +57,18 @@ public static class AppConfig
     public static readonly int[] CacheKeepChoices = [2, 3, 5, 10]; // choices in Settings. Never below 2: current + previous build, so Undo works offline
     public const long MinFreeBytes = 400L * 1024 * 1024;  // refuse to download with less free disk than this
 
-    // ---- waiting for VLC to close ("Install when VLC closes") ----
-    public const int VlcWaitPollMs = 2000;   // how often to look whether VLC has exited
-    public const int VlcWaitGraceMs = 1500;  // pause after VLC exits, so Windows lets go of its files
+    // ---- closing VLC and installing ----
+    public const int VlcKillPolls = 10;      // after force-closing VLC, look this often...
+    public const int VlcKillPollMs = 300;    // ...this far apart, then install either way
+    public const int InstallMaxMinutes = 10; // stop waiting for an installer that never finishes
+
+    // ---- yt-dlp ----
+    public const string YtDlpExe = "yt-dlp.exe";
+    public const int YtDlpMissingMonths = 2; // not found: how long until the next look
+    public const int YtDlpQuerySeconds = 30;
+    public const int YtDlpUpdateSeconds = 180;
+    public static readonly (string Name, string Repo)[] YtDlpChannels =
+        [("stable", "yt-dlp/yt-dlp"), ("nightly", "yt-dlp/yt-dlp-nightly-builds"), ("master", "yt-dlp/yt-dlp-master-builds")];
 
     // ---- auto-update polling & retry ----
     public const int AutoCheckHours = 4;                              // default; user can change it in Settings

@@ -24,8 +24,12 @@ public sealed class AppState
     /// <summary>true = install VLC updates as soon as the app opens; false = show "Update now" first.</summary>
     public bool AutoUpdate { get; set; } = true;
     public bool LaunchAfterUpdate { get; set; }
-    /// <summary>true = if VLC is open during an update, wait until the user closes it (no question, VLC is never closed for them).</summary>
-    public bool WaitForVlc { get; set; }
+    /// <summary>true = run "yt-dlp -U" each time the app opens.</summary>
+    public bool YtDlpAutoUpdate { get; set; } = true;
+    /// <summary>yt-dlp wasn't found: don't look again before this (see YtDlpSchedule).</summary>
+    public DateTime? YtDlpSkipUntil { get; set; }
+    /// <summary>The updater version that last looked for yt-dlp. A new one looks again straight away.</summary>
+    public string? YtDlpCheckedBy { get; set; }
     /// <summary>How many verified installers to keep per CPU type for offline rollback / undo. Clamped on use (see <see cref="AppConfig.CacheKeepChoices"/>).</summary>
     public int CacheKeep { get; set; } = AppConfig.CacheKeep;
     /// <summary>Hours between automatic checks while the window stays open. Clamped on use (see <see cref="AppConfig.AutoCheckChoices"/>).</summary>

@@ -56,6 +56,7 @@
 
                 <StackPanel Spacing="12">
                     <v:UpdateBanner x:Name="Banner" />
+                    <InfoBar x:Name="YtDlpBar" Title="yt-dlp" IsOpen="False" />
                     <InfoBar x:Name="Notice" IsOpen="False" />
                     <v:StatusCard x:Name="Status" />
                 </StackPanel>

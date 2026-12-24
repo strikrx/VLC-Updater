@@ -161,6 +161,7 @@ public sealed partial class MainWindow
         Status.Set(Strings.Restarting, Strings.RestartingDetail(info.Version), Phase.Working);
         Status.SetBar(true);
         if (info.Flags.HasFlag(ReleaseFlags.Clear)) { _state.ResetAtVersion = info.Version.ToString(); StateStore.Save(_state); }
+        await _ytDlpTask; // never restart in the middle of a yt-dlp update
         SelfUpdater.LaunchInstaller(path);
 
         // It worked: forget any "Later", so the next version is offered properly again.

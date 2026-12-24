@@ -10,7 +10,7 @@ namespace VlcUpdater;
 /// <summary>
 /// The window's state and wiring. The actual work is split by topic, one file each:
 ///   One topic per file in Window/: Chrome, Check, Install, SelfUpdate, Gate, Background, Vlc, Changes,
-///   Undo, FirstRun, Setup, Comfort, Admin, Snow, Ui (dialogs, activity, highlighting).
+///   Undo, FirstRun, Setup, Comfort, Admin, Snow, YtDlp, Ui (dialogs, activity, highlighting).
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -112,6 +112,8 @@ public sealed partial class MainWindow : Window
             await RunGuardedAsync(() => InstallFolderAsync(folder));
         };
 
+        WireYtDlp();
+
         ThemeService.ListenToSystemAccent(() =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -149,6 +151,7 @@ public sealed partial class MainWindow : Window
             {
                 await ShowJustUpdatedAsync(); // after an update: what changed (once)
                 if (!_state.SetupDone) await RunSetupAsync();
+                StartYtDlp(); // alongside the VLC check
             }
             await RunGuardedAsync(CheckFlowAsync);
 
