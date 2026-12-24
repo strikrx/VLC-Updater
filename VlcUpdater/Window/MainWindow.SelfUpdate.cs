@@ -31,7 +31,7 @@ public sealed partial class MainWindow
             if (RefreshGate()) { Gate.ShowError(ex.Message); return true; }
             // Not worth blocking the VLC check. A rate limit says when GitHub will answer again.
             if (ex is RateLimitedException limit)
-                Banner.ShowNotice(Strings.WentWrong, Strings.RateLimited(limit.ResetAt), Strings.Ok);
+                Banner.ShowNotice(Strings.RateLimitedTitle, limit.Message, Strings.Ok);
             return false;
         }
 
@@ -49,8 +49,12 @@ public sealed partial class MainWindow
 
         if (RefreshGate())
         {
-            if (installed && _state.AutoUpdateSelf && !_state.RequiredManual && check.Update is { } must)
-                await InstallRequiredAsync(must);
+            // A required update ignores "Keep this updater up to date" and "Later".
+            if (installed && !_state.RequiredManual && check.Update is { } must)
+            {
+                if (ForcedInstall.JustTried(_state, must.Version, DateTime.Now)) Gate.ShowError(Strings.RequiredDidNotFinish);
+                else await InstallRequiredAsync(must);
+            }
             return true;
         }
 
@@ -161,8 +165,10 @@ public sealed partial class MainWindow
         Status.Set(Strings.Restarting, Strings.RestartingDetail(info.Version), Phase.Working);
         Status.SetBar(true);
         if (info.Flags.HasFlag(ReleaseFlags.Clear)) { _state.ResetAtVersion = info.Version.ToString(); StateStore.Save(_state); }
+        Gate.ShowRestarting(); // only visible during a required update
         await _ytDlpTask; // never restart in the middle of a yt-dlp update
         SelfUpdater.LaunchInstaller(path);
+        ForcedInstall.Record(_state, info.Version, DateTime.Now);
 
         // It worked: forget any "Later", so the next version is offered properly again.
         _state.SelfUpdateLaterVersion = null;

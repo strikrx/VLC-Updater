@@ -41,7 +41,7 @@
                     </Grid>
                 </Expander.Header>
                 <StackPanel Spacing="12">
-                    <v:ToggleRow x:Name="SelfRow" Glyph="&#xE777;" Title="Keep this updater up to date" />
+                    <v:ToggleRow x:Name="SelfRow" Glyph="&#xE777;" Title="Keep this updater up to date" Hint="Required updates install even when this is off." />
                     <v:ToggleRow x:Name="WhatsNewRow" Glyph="&#xE789;" Title="Show what's new when it updates" />
                     <v:ToggleRow x:Name="PreRow" Glyph="&#xE7C1;" Title="Include pre-releases" Hint="Updater only." />
                 </StackPanel>
@@ -96,7 +96,7 @@
                 <HyperlinkButton x:Name="RepoLink" Content="GitHub" />
                 <HyperlinkButton x:Name="ReleasesLink" Content="Releases" />
                 <HyperlinkButton x:Name="SetupLink" Content="Run setup again" Click="SetupLink_Click" />
-                <HyperlinkButton x:Name="ResetLink" Content="Reset settings" Click="ResetLink_Click" />
+                <HyperlinkButton x:Name="ResetLink" Content="Reset everything" Click="ResetLink_Click" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

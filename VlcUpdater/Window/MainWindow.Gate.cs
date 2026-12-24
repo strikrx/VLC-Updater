@@ -1,3 +1,4 @@
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using VlcUpdater.Services;
 
@@ -20,10 +21,23 @@ public sealed partial class MainWindow
         var required = RequiredVersion;
         Gate.Visibility = required is null ? Visibility.Collapsed : Visibility.Visible;
         Nav.Visibility = required is null ? Visibility.Visible : Visibility.Collapsed;
+        AppTitleBar.IsPaneToggleButtonVisible = required is null;
+        PaintCaptionButtons(onGate: required is not null);
         if (required is not null)
             Gate.Show(required, _state.RequiredManual || Portable.IsPortable,
                 _selfUpdate?.PageUrl ?? AppConfig.RepoUrl + "/releases/latest");
         return required is not null;
+    }
+
+    /// <summary>White window buttons disappear on the orange gate, so they turn black while it is up.</summary>
+    private void PaintCaptionButtons(bool onGate)
+    {
+        var bar = AppWindow.TitleBar;
+        Windows.UI.Color? ink = onGate ? Colors.Black : null;
+        bar.ButtonForegroundColor = bar.ButtonInactiveForegroundColor = ink;
+        bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = ink;
+        Windows.UI.Color? shade = onGate ? Windows.UI.Color.FromArgb(0x33, 0, 0, 0) : null;
+        bar.ButtonHoverBackgroundColor = bar.ButtonPressedBackgroundColor = shade;
     }
 
     /// <summary>The gate's button.</summary>

@@ -23,6 +23,7 @@ public sealed partial class UpdateGate : UserControl
         Bar.Visibility = Visibility.Collapsed;
         Error.IsOpen = false;
         Visibility = Visibility.Visible;
+        DispatcherQueue.TryEnqueue(() => PrimaryButton.Focus(FocusState.Programmatic));
     }
 
     public void SetProgress(DownloadProgress p)
@@ -32,6 +33,16 @@ public sealed partial class UpdateGate : UserControl
         Bar.Visibility = Visibility.Visible;
         Bar.IsIndeterminate = p.Total <= 0;
         if (p.Total > 0) Bar.Value = p.Percent;
+    }
+
+    /// <summary>The setup is downloaded: nothing left to press.</summary>
+    public void ShowRestarting()
+    {
+        PrimaryButton.IsEnabled = false;
+        Error.IsOpen = false;
+        Bar.Visibility = Visibility.Visible;
+        Bar.IsIndeterminate = true;
+        DetailText.Text = Strings.RequiredRestarting;
     }
 
     public void ShowError(string message)

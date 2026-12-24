@@ -22,6 +22,9 @@ public static partial class YtDlp
     [GeneratedRegex(@"yt-dlp version ((?:stable|nightly|master)@\S+)")]
     private static partial Regex HeaderRegex();
 
+    [GeneratedRegex(@"obtain version info.*HTTP Error (403|429)|rate.?limit", RegexOptions.IgnoreCase)]
+    private static partial Regex RefusedRegex();
+
     [GeneratedRegex(@"^(stable|nightly|master)@")]
     private static partial Regex ChannelRegex();
 
@@ -96,6 +99,7 @@ public static partial class YtDlp
 
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var error = lines.LastOrDefault(l => l.StartsWith("ERROR:")) ?? lines.LastOrDefault() ?? Strings.YtDlpNoOutput;
+        if (RefusedRegex().IsMatch(error)) error = Strings.YtDlpRefused;
         return new(false, false, from, from, from is null ? null : ChannelOf(from), error);
     }
 

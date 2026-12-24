@@ -9,6 +9,6 @@ public sealed class RateLimitedException : Exception
     public DateTimeOffset ResetAt { get; }
 
     public RateLimitedException(DateTimeOffset resetAt)
-        : base($"GitHub's rate limit is reached until {resetAt.ToLocalTime():t}. Try again then.")
+        : base(Strings.RateLimited(resetAt))
         => ResetAt = resetAt;
 }

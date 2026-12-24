@@ -6,7 +6,7 @@ using VlcUpdater.Views;
 
 namespace VlcUpdater;
 
-/// <summary>Small comforts: keep the window on top, the check interval, "Reset settings" and "Stop skipping". Wiring is in MainWindow.xaml.cs.</summary>
+/// <summary>Small comforts: keep the window on top, the check interval, "Reset everything" and "Stop skipping". Wiring is in MainWindow.xaml.cs.</summary>
 public sealed partial class MainWindow
 {
     /// <summary>No sleep in the middle of a download or install.</summary>
@@ -47,7 +47,10 @@ public sealed partial class MainWindow
         _autoCheckTimer.Start();
     }
 
-    /// <summary>Puts every option back to its default after asking. Never touches VLC, the history, the cache or the background task.</summary>
+    /// <summary>
+    /// Wipes everything after asking, exactly like a #clear# release: schedules the reset and restarts, so nothing
+    /// is holding the files (see Services/App/DataReset.cs).
+    /// </summary>
     private async Task ResetSettingsAsync()
     {
         if (_busy) return;
@@ -62,35 +65,9 @@ public sealed partial class MainWindow
         };
         if (await ShowDialogAsync(ask) != ContentDialogResult.Primary) return;
 
-        var d = new AppState();
-        _state.Backdrop = d.Backdrop;
-        _state.AutoUpdate = d.AutoUpdate;
-        _state.LaunchAfterUpdate = d.LaunchAfterUpdate;
-        _state.YtDlpAutoUpdate = d.YtDlpAutoUpdate;
-        _state.CacheKeep = d.CacheKeep;
-        _state.AutoCheckHours = d.AutoCheckHours;
-        _state.AlwaysOnTop = d.AlwaysOnTop;
-        _state.AutoUpdateSelf = d.AutoUpdateSelf;
-        _state.AllowPreRelease = d.AllowPreRelease;
-        _state.ArchOverride = d.ArchOverride;
-        _state.AccentColor = d.AccentColor;
-        _state.ShowWhatsNew = d.ShowWhatsNew;
-        _state.HighlightChanges = d.HighlightChanges;
-        _state.RemoveVlcShortcut = d.RemoveVlcShortcut;
-        _state.AutoUpdatePausedUntil = d.AutoUpdatePausedUntil;
-        StateStore.Save(_state);
-
-        Settings.Load(_state);
-        ApplyBackdrop();
-        RefreshHighlight();
-        ApplyAccent();
-        ApplyAlwaysOnTop();
-        ApplyCheckInterval();
-        foreach (var arch in ArchInfo.Supported) PruneCache(arch);
-        Builds.Refresh();
-        RefreshUndo();
-        Status.Set(Strings.ResetDone, Strings.ResetDoneDetail, Phase.Good);
-        await RunGuardedAsync(CheckFlowAsync); // CPU type or pre-release choice may have changed
+        await _ytDlpTask; // don't restart in the middle of a yt-dlp update
+        DataReset.ScheduleAndRestart(_state); // returns only if Windows refused
+        Status.Set(Strings.ResetPending, Strings.ResetPendingDetail, Phase.Warn);
     }
 
     /// <summary>"Stop skipping": the skipped build can be offered again, so look again right away.</summary>

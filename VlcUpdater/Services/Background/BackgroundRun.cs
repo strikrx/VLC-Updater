@@ -59,7 +59,7 @@ public static class BackgroundRun
             StateStore.Save(saved);
 
             var self = check.Update;
-            if (self is { InstallerUrl.Length: > 0 } && state.AutoUpdateSelf && !state.IsAutoUpdatePaused())
+            if (self is { InstallerUrl.Length: > 0 } && (check.Required is not null || (state.AutoUpdateSelf && !state.IsAutoUpdatePaused())))
                 await SelfUpdater.PrefetchAsync(self, ct).ConfigureAwait(false);
             return self;
         }

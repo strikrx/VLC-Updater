@@ -18,10 +18,12 @@ public static class Strings
     public const string OsTooOldDetail = "This Windows version is no longer supported. Update Windows, then open the app again.";
     public const string SupportEndingTitle = "Update Windows before October 12, 2027";
     public const string SupportEndingDetail = "After that date VLC Updater needs Windows 11 26H2 or newer.";
-    public static string RequiredTitle(Version v) => $"Update {v} is required";
+    public static string RequiredTitle(Version v) => $"Version {Net.CurrentVersion} \u2192 {v}";
     public const string RequiredDetail = "This version of VLC Updater can't be used until it is updated.";
+    public const string RequiredRestarting = "Installing. VLC Updater reopens by itself.";
+    public const string RequiredDidNotFinish = "The last install didn't finish. Press Update now to try again.";
     public const string RequiredManual = "This update can't install itself. Download it from GitHub and run the setup.";
-    public const string DataWasReset = "Saved settings and cached installers were reset for this version.";
+    public const string DataWasReset = "VLC Updater was reset. Settings, history and saved installers were cleared.";
     public const string Checking = "Checking for updates\u2026";
     public const string CheckingDetail = "Contacting GitHub and artifacts.videolan.org";
     public const string CheckingVlc = "Checking for VLC updates\u2026";
@@ -103,6 +105,9 @@ public static class Strings
     // ---- yt-dlp ----
     public const string YtDlpNotFound = "yt-dlp wasn't found on this PC.";
     public const string YtDlpElevated = "Not run while this app is open as administrator.";
+    public const string YtDlpRefused =
+        "GitHub turned the request down, usually because of its hourly limit. Your current yt-dlp still works. Try again in an hour.";
+    public const string YtDlpOff = "Automatic updates are off.";
     public const string YtDlpTimedOut = "The update timed out.";
     public const string YtDlpNoOutput = "yt-dlp didn't say what happened.";
     public static string YtDlpUpToDate(string version) => $"Up to date ({version})";
@@ -144,8 +149,9 @@ public static class Strings
     public const string SelfBannerNotes = "What's new";
     public const string LaterDismiss = "Later";
     public static string SelfLaterNote(Version v) => $"The updater will remind you about {v} on the next check.";
+    public const string RateLimitedTitle = "GitHub limit reached";
     public static string RateLimited(DateTimeOffset resetAt) =>
-        $"GitHub's rate limit is reached. Try again after {resetAt.ToLocalTime():t}.";
+        $"The hourly limit of {AppConfig.GitHubPerHour} GitHub requests is used up. Try again after {resetAt.ToLocalTime():t}.";
 
     // ---- "What's new" dialogs ----
     public static string UpdateDialogTitle(Version v) => $"VLC Updater {v} is out";
@@ -231,11 +237,11 @@ public static class Strings
     // ---- 5.2.1 comforts ----
     public const string Copied = "Copied";
     public static string AutoCheckChoice(int hours) => hours == 1 ? "Every hour" : hours == 24 ? "Once a day" : $"Every {hours} hours";
-    public const string ResetTitle = "Reset settings?";
-    public const string ResetBody = "Every option goes back to its default. Your installed VLC, the build history and the saved installers are not touched, and background notifications stay as they are.";
-    public const string ResetConfirm = "Reset";
-    public const string ResetDone = "Settings reset";
-    public const string ResetDoneDetail = "Everything is back to its default.";
+    public const string ResetTitle = "Reset everything?";
+    public const string ResetBody = "This clears all settings, history, activity and saved installers, turns off background notifications and restarts VLC Updater. VLC and its settings are not touched. You can't undo this.";
+    public const string ResetConfirm = "Reset everything";
+    public const string ResetPending = "Reset is waiting";
+    public const string ResetPendingDetail = "Close VLC Updater and open it again to finish.";
     public const string CopyList = "Copy list";
     public const string CopyId = "Copy commit ID";
     public const string CopyTitle = "Copy title";

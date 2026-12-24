@@ -32,6 +32,11 @@
     <!-- The default window background: flat OLED black. Settings can swap it for Mica or Acrylic. -->
     <SolidColorBrush x:Key="VnuWindowBackgroundBrush" Color="#FF000000" />
 
+    <!-- Forced update: the whole window turns orange with black type -->
+    <SolidColorBrush x:Key="VnuGateBackgroundBrush" Color="#FFFF8800" />
+    <SolidColorBrush x:Key="VnuGateInkBrush" Color="#FF000000" />
+    <SolidColorBrush x:Key="VnuGateInkHoverBrush" Color="#FF262626" />
+
     <!-- Shape -->
     <CornerRadius x:Key="VnuCardRadius">12</CornerRadius>
     <CornerRadius x:Key="VnuHeroRadius">16</CornerRadius>

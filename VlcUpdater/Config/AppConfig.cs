@@ -47,6 +47,8 @@ public static class AppConfig
     public const string UpdaterAssetPrefix = "VlcUpdater-Setup-";
     public const string ChecksumFile = "SHA256SUMS.txt";
     public const int ReleasesToScan = 30; // recent releases searched for updates and tags
+    public const int GitHubPerHour = 60; // GitHub's own limit for anonymous requests, per IP address
+    public static readonly TimeSpan ForcedRetryAfter = TimeSpan.FromMinutes(10); // don't rerun a required setup sooner by itself
     public const int HistoryKeep = 20;    // installs remembered for the Builds tab
 
     // ---- downloads and cache ----

@@ -63,6 +63,7 @@ public static class SelfUpdater
         using var req = new HttpRequestMessage(HttpMethod.Get, $"{Api}?per_page={AppConfig.ReleasesToScan}");
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
 
+        if (!GitHubBudget.TryTake(out var retryAt)) throw new RateLimitedException(retryAt);
         using var resp = await Net.Http.SendAsync(req, ct).ConfigureAwait(false);
         if (resp.StatusCode == HttpStatusCode.NotFound) return new UpdateCheck(null); // no releases yet
         if (IsRateLimited(resp)) throw new RateLimitedException(ResetAt(resp));

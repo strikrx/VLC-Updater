@@ -3,8 +3,8 @@ using Microsoft.Windows.AppLifecycle;
 namespace VlcUpdater.Services;
 
 /// <summary>
-/// #clear#: wipes everything the updater saved (state, activity, cached installers, background task) once the
-/// build that asked for it is running. VLC and %APPDATA%\vlc are never touched.
+/// #clear# and "Reset everything": wipes everything the updater saved (state, activity, cached installers, background task) once the
+/// app has restarted. VLC and %APPDATA%\vlc are never touched.
 /// </summary>
 public static class DataReset
 {

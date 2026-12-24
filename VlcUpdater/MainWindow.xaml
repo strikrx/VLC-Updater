@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:v="using:VlcUpdater.Views">
 
-    <!-- THE SHELL. Layout only: title bar, then NavigationView (Home, Builds, Settings) or the forced-update gate. -->
+    <!-- THE SHELL. Layout only: title bar, then NavigationView (Home, Builds, Settings) and the forced-update gate, which covers the whole window. -->
     <Grid x:Name="Root" Background="{StaticResource VnuWindowBackgroundBrush}">
         <Grid.Resources>
             <!-- Let the window backdrop (black, Mica or Acrylic) show through the navigation chrome. -->
@@ -21,9 +21,8 @@
         <TitleBar x:Name="AppTitleBar" Title="VLC Updater" IsPaneToggleButtonVisible="True"
                   PaneToggleRequested="AppTitleBar_PaneToggleRequested" />
 
-        <NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="Auto" IsSettingsVisible="False"
+        <NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="LeftCompact" IsPaneOpen="False" IsSettingsVisible="False"
                         IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" OpenPaneLength="200"
-                        CompactModeThresholdWidth="0" ExpandedModeThresholdWidth="860"
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="Home" IsSelected="True">
@@ -78,6 +77,6 @@
             </Grid>
         </NavigationView>
 
-        <v:UpdateGate x:Name="Gate" Grid.Row="1" Visibility="Collapsed" />
+        <v:UpdateGate x:Name="Gate" Grid.RowSpan="2" Visibility="Collapsed" />
     </Grid>
 </Window>

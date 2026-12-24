@@ -126,7 +126,7 @@ public sealed partial class MainWindow : Window
         _autoCheckTimer.Interval = TimeSpan.FromHours(_state.AutoCheckHours);
         _autoCheckTimer.Tick += async (_, _) =>
         {
-            if (!_busy && _state.AutoUpdate)
+            if (!_busy && (_state.AutoUpdate || RequiredVersion is not null))
                 await RunGuardedAsync(CheckFlowAsync);
         };
         _autoCheckTimer.Start();

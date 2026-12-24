@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         if (Elevation.IsElevated) { card.SetStatus(Strings.YtDlpElevated); card.SetBusy(true); return; }
 
         var version = Net.CurrentVersion.ToString();
-        if (!asked && !_state.YtDlpAutoUpdate) return;
+        if (!asked && !_state.YtDlpAutoUpdate) { card.SetStatus(Strings.YtDlpOff); return; }
         if (!asked && !YtDlpSchedule.IsDue(_state, version, DateTime.Now))
         {
             card.SetStatus(Strings.YtDlpMissing(_state.YtDlpSkipUntil!.Value));
@@ -64,8 +64,14 @@ public sealed partial class MainWindow
                 return;
             }
 
-            if (switchTo is not null) ShowYtDlp(Strings.YtDlpSwitching(switchTo), InfoBarSeverity.Informational);
-            var result = switchTo is null ? await YtDlp.UpdateAsync(exe) : await YtDlp.SwitchAsync(exe, switchTo);
+            YtDlpResult result;
+            if (!GitHubBudget.TryTake(out var retryAt))
+                result = new(false, false, null, null, null, Strings.RateLimited(retryAt));
+            else
+            {
+                if (switchTo is not null) ShowYtDlp(Strings.YtDlpSwitching(switchTo), InfoBarSeverity.Informational);
+                result = switchTo is null ? await YtDlp.UpdateAsync(exe) : await YtDlp.SwitchAsync(exe, switchTo);
+            }
             if (_closed) return;
 
             if (!result.Ok) ShowYtDlp(result.Error!, InfoBarSeverity.Warning);
