@@ -39,6 +39,22 @@ on:
         description: "#manual# - no auto update; users download from GitHub (rare)"
         type: boolean
         default: false
+      security:
+        description: "#security# - flagged as a security update; keeps asking after Later"
+        type: boolean
+        default: false
+      quiet:
+        description: "#quiet# - no pop-up before updating"
+        type: boolean
+        default: false
+      notes_popup:
+        description: "#notes# - always pop up the notes before updating"
+        type: boolean
+        default: false
+      recache:
+        description: "#recache# - re-download cached VLC installers"
+        type: boolean
+        default: false
 
 # Runs queue up one at a time and are never cancelled half-way.
 concurrency:
@@ -302,6 +318,24 @@ jobs:
           if (Test-Path $key)     { throw "Uninstall left its registry key behind" }
           Write-Host "Uninstall left no trace"
 
+      # The same files plus portable.flag, in one folder so unzipping doesn't scatter them.
+      - name: Package portable zip (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $dir = "portable\VLC Updater"
+          New-Item -ItemType Directory -Force $dir, dist | Out-Null
+          Copy-Item publish\* $dir -Recurse -Force
+          New-Item -ItemType File "$dir\portable.flag" -Force | Out-Null
+          Compress-Archive -Path $dir -DestinationPath "dist\VlcUpdater-Portable-$env:APP_VERSION-${{ matrix.arch }}.zip" -Force
+
+      - uses: actions/upload-artifact@main
+        with:
+          name: VlcUpdater-Portable-${{ env.APP_VERSION }}-${{ matrix.arch }}
+          path: dist/VlcUpdater-Portable-${{ env.APP_VERSION }}-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
       # GitHub wraps artifacts in a .zip, so each downloads as a zip containing ONLY that setup .exe
       - uses: actions/upload-artifact@main
         with:
@@ -354,7 +388,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dl dist
-          gh run download "${{ github.run_id }}" --pattern 'VlcUpdater-Setup-*' --dir dl
+          gh run download "${{ github.run_id }}" --pattern 'VlcUpdater-Setup-*' --pattern 'VlcUpdater-Portable-*' --dir dl
+          find dl -name 'VlcUpdater-Portable-*.zip' -exec mv {} dist/ \;
           find dl -name 'VlcUpdater-Setup-*.exe' -exec mv {} dist/ \;
           ls -l dist
           [[ -f "dist/VlcUpdater-Setup-$APP_VERSION-x64.exe" ]] || { echo "::error::The x64 installer is missing, refusing to release"; exit 1; }
@@ -366,7 +401,7 @@ jobs:
       - name: Checksums
         run: |
           cd dist
-          sha256sum VlcUpdater-Setup-*.exe > SHA256SUMS.txt
+          sha256sum VlcUpdater-Setup-*.exe VlcUpdater-Portable-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Write release notes
@@ -375,6 +410,10 @@ jobs:
           FORCE: ${{ inputs.force_update }}
           CLEAR: ${{ inputs.clear_data }}
           MANUAL: ${{ inputs.manual_only }}
+          SECURITY: ${{ inputs.security }}
+          QUIET: ${{ inputs.quiet }}
+          NOTES: ${{ inputs.notes_popup }}
+          RECACHE: ${{ inputs.recache }}
         run: |
           # Release tags, read by Services/Updates/ReleaseTags.cs. Each line holds tags only.
           f=""; [[ "$FORCE" == "true" ]] && f="f"
@@ -383,6 +422,13 @@ jobs:
           [[ "$CLEAR" == "true" ]] && tags+="#clear$f# "
           [[ -z "$tags" && -n "$f" ]] && tags="#force#"
           echo "${tags% }" > tags.txt
+          # On a second line: older apps ignore a whole line that has a tag they don't know.
+          extra=""
+          [[ "$SECURITY" == "true" ]] && extra+="#security$f# "
+          [[ "$QUIET" == "true" ]] && extra+="#quiet$f# "
+          [[ "$NOTES" == "true" ]] && extra+="#notes$f# "
+          [[ "$RECACHE" == "true" ]] && extra+="#recache$f# "
+          if [[ -n "$extra" ]]; then echo "${extra% }" >> tags.txt; fi
           {
             # The app's "What's new" shows everything above the end marker, so the changelog goes first.
             cat CHANGELOG.md
@@ -402,6 +448,8 @@ jobs:
               echo "| Windows 10 (1809) or newer on ARM64 | \`VlcUpdater-Setup-$APP_VERSION-arm64.exe\` |"
             fi
             echo ""
+            echo "Portable: unzip \`VlcUpdater-Portable-$APP_VERSION-x64.zip\` (or \`arm64\`) anywhere you can write to, then run VlcUpdater.exe."
+            echo ""
             cat tags.txt
             echo ""
             echo "### What's changed"
@@ -413,7 +461,7 @@ jobs:
           DRAFT: ${{ needs.version.outputs.draft }}
         run: |
           set -euo pipefail
-          files=(dist/VlcUpdater-Setup-*.exe dist/SHA256SUMS.txt)
+          files=(dist/VlcUpdater-Setup-*.exe dist/VlcUpdater-Portable-*.zip dist/SHA256SUMS.txt)
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber        # re-run of the same version
             if grep -q '#' tags.txt; then                           # toggles ticked on a re-run: add them
