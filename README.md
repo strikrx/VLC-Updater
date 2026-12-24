@@ -6,7 +6,7 @@ Open it and it checks VideoLAN's nightly channel. If there is a newer build than
 the installer, verifies its SHA-512 and installs it silently over your existing VLC. Your VLC settings in
 `%APPDATA%\vlc` are never touched.
 
-**Requires:** Windows 10 1809 (build 17763) or newer, 64-bit. ARM64 support exists in the code but is only built on request.
+**Requires:** Windows 10 1809 (build 17763) or newer, 64-bit or ARM64 (on 27.3)
 
 ## yt-dlp tab
 Paste a link, pick video or audio, quality and folder, then press Download. Advanced options cover subtitles, trimming, playlists, SponsorBlock, cookies and more. If yt-dlp is missing, the tab offers to install it with winget. If only FFmpeg or Deno is missing, it installs them with winget.
