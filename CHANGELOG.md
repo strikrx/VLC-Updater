@@ -1,4 +1,6 @@
-# What's new in 27.5
+# What's new in 27.6
+
+Same app as 27.5, with an updated release workflow and a new look for release notes. The changes below first shipped in 27.5.
 
 ## New
 - A redesigned Builds tab: one-press install, and saved installers you can delete one by one.
