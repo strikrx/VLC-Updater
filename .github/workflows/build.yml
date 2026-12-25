@@ -492,6 +492,7 @@ jobs:
               CHANGELOG.md
             echo ""
             if [[ -n "$EXTRA_NOTES" ]]; then printf '> %s\n\n' "$EXTRA_NOTES"; fi
+            if [[ "$CLEAR" == "true" ]]; then printf '> **Heads up:** %s\n\n' "This update resets the app's saved settings and cached installers. VLC itself is not touched."; fi
             echo "<!-- end-changelog -->"
             echo ""
             echo "---"
@@ -506,7 +507,11 @@ jobs:
             row "VLCUpdater-Portable-$APP_VERSION-arm64.zip" "ARM64 Portable" 57606A "ARM PCs, no install"
             echo ""
             echo "> [!TIP]"
-            echo "> Not sure which? Pick **x64 Setup**. Already have VLC Updater? It will offer this update itself."
+            if [[ "$DELIVERY" == Manual* ]]; then
+              echo "> Not sure which? Pick **x64 Setup**. This release does not install itself: download it here and run it."
+            else
+              echo "> Not sure which? Pick **x64 Setup**. Already have VLC Updater? It will offer this update itself."
+            fi
             echo ""
             echo "**Needs:** Windows 10 (1809) or newer, 64-bit"
             echo ""
