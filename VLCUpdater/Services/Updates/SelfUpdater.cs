@@ -93,6 +93,10 @@ public static class SelfUpdater
         var newer = published
             .Where(x => x.Version > Net.CurrentVersion && (allowPreRelease || !Flag(x.Release, "prerelease")))
             .ToList();
+        // Nothing above the newest release built for this CPU counts: it can't be required or offered here.
+        // A required release without that build still applies once a later release has one.
+        var newest = newer.FirstOrDefault(x => HasBuild(x.Release)).Version;
+        newer.RemoveAll(x => newest is null || x.Version > newest);
         var flags = newer.Aggregate(ReleaseFlags.None, (all, x) => all | x.Flags);
         var required = newer.FirstOrDefault(x => x.Flags.HasFlag(ReleaseFlags.Force)).Version;
         var manual = flags.HasFlag(ReleaseFlags.Manual);
@@ -104,6 +108,15 @@ public static class SelfUpdater
             if (update is not null) break; // else try the next newest (e.g. ARM64 setup missing)
         }
         return new UpdateCheck(update, required, manual, resetDue, flags.HasFlag(ReleaseFlags.Clear), recacheDue);
+    }
+
+    /// <summary>True when the release has a download for this CPU: the setup, or the zip for a portable copy.</summary>
+    private static bool HasBuild(JsonElement release)
+    {
+        var prefix = Portable.IsPortable ? AppConfig.PortableAssetPrefix : AppConfig.UpdaterAssetPrefix;
+        var end = $"-{ArchInfo.ProcessArch.Key()}{(Portable.IsPortable ? ".zip" : ".exe")}";
+        return release.GetProperty("assets").EnumerateArray().Select(a => Text(a, "name")).Any(name =>
+            name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>GitHub answers 403/429 with "x-ratelimit-remaining: 0" when the hourly budget is gone.</summary>

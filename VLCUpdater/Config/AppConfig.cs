@@ -44,6 +44,7 @@ public static class AppConfig
 
     // ---- updating this updater (GitHub Releases) ----
     public const string UpdaterAssetPrefix = "VLCUpdater-Setup-";
+    public const string PortableAssetPrefix = "VLCUpdater-Portable-";
     public const string ChecksumFile = "SHA256SUMS.txt";
     public const int ReleasesToScan = 30; // recent releases searched for updates and tags
     public const int GitHubPerHour = 60; // GitHub's own limit for anonymous requests, per IP address
