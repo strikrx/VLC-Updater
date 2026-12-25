@@ -27,13 +27,21 @@ VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription={#MyAppName} Setup
 
-; Per-user, no admin, no questions about where to install
+; Per-user by default (no admin). The user can choose "all users" instead, which asks for admin rights.
 DefaultDirName={autopf}\{#MyAppName}
 UsePreviousAppDir=yes
-DisableDirPage=yes
+; Folder page on first install only. See FolderProblem in [Code] for what's refused.
+DisableDirPage=auto
+AppendDefaultDirName=yes
 DisableProgramGroupPage=yes
-DisableReadyPage=yes
+DisableReadyPage=no
+; Remember the shortcut choices on updates, including silent self-updates
+UsePreviousTasks=yes
 PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog commandline
+UsePreviousPrivileges=yes
+; Per-user cleanup in an all-users uninstall is intentional (see [Code])
+UsedUserAreasWarning=no
 #if MyArch == "arm64"
 ArchitecturesAllowed=arm64
 ArchitecturesInstallIn64BitMode=arm64
@@ -51,6 +59,7 @@ CloseApplications=yes
 RestartApplications=no
 
 OutputDir=..\dist
+UninstallDisplayName={#MyAppName}
 ; The -x64/-arm64 suffix is how the in-app self-updater finds the right file in a GitHub Release.
 OutputBaseFilename=VlcUpdater-Setup-{#MyAppVersion}-{#MyArch}
 SetupIconFile=..\VlcUpdater\Assets\app.ico
@@ -83,11 +92,26 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Messages]
 WindowsVersionNotSupported=VLC Updater needs Windows 10 version 1809 or newer.%n%nPlease update Windows and run this setup again.
 ExitSetupTitle=Cancel setup
+ExitSetupMessage=Setup isn't finished yet. Leave now?
+WizardSelectTasks=Make it yours
+SelectTasksDesc=Choose where you want to find {#MyAppName}.
+SelectTasksLabel2=Pick your shortcuts, then select Next.
+WizardReady=Ready when you are
+ReadyLabel1=Here's what Setup will do.
+ReadyLabel2a=Select the button below to start, or Back to change something.
+ReadyLabel2b=Select the button below to start.
+
+[Tasks]
+Name: "startmenu"; Description: "Add to the Start menu"; GroupDescription: "Shortcuts:"
+Name: "desktopicon"; Description: "Add a desktop icon"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [InstallDelete]
 ; Clean update: wipe the old program files first. Settings live in %LOCALAPPDATA%\VlcUpdater
 ; and VLC's config in %APPDATA%\vlc, so neither is touched by an update.
 Type: filesandordirs; Name: "{app}\*"
+; Remove a shortcut that was switched off this time
+Type: files; Name: "{autoprograms}\{#MyAppName}.lnk"; Tasks: not startmenu
+Type: files; Name: "{autodesktop}\{#MyAppName}.lnk"; Tasks: not desktopicon
 
 [UninstallDelete]
 ; Uninstall removes everything: anything the app created next to itself, plus any Windows crash dumps it caused.
@@ -99,14 +123,16 @@ Type: files; Name: "{localappdata}\CrashDumps\VlcUpdater.exe.*.dmp"
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-; Start Menu only. No desktop icon, no startup entry, no services. (The optional background check, off by default,
+; No startup entry and no services. The desktop icon is opt-in. (The optional background check, off by default,
 ; creates one scheduled task from inside the app, and the uninstaller removes it.)
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: startmenu
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "Open {#MyAppName} now"; Flags: nowait postinstall skipifsilent
+Filename: "{#MyAppUrl}/releases"; Description: "See what's new (opens your browser)"; Flags: shellexec nowait postinstall skipifsilent unchecked
 ; Self-update: the running updater starts this setup with /SILENT /relaunch=1 and exits, so bring it back up.
-Filename: "{app}\{#MyAppExe}"; Flags: nowait; Check: ShouldRelaunch
+Filename: "{app}\{#MyAppExe}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 
 [Code]
 const
@@ -116,6 +142,8 @@ const
 var
   Mode: Integer;      // 0 = fresh install, 1 = update, 2 = same version (reinstall), 3 = older than installed
   OldVersion: String;
+  OptionsPage: TWizardPage;
+  ResetCheck: TNewCheckBox;
 
 function ShouldRelaunch(): Boolean;
 begin
@@ -128,7 +156,7 @@ var
 begin
   Result := 0;
   OldVersion := '';
-  if not RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', OldVersion) then
+  if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', OldVersion) then
     Exit;
 
   Result := 1;
@@ -155,9 +183,71 @@ begin
       mbConfirmation, MB_YESNO, ['Install the older version', 'Keep the current version'], 0, IDYES) = IDYES;
 end;
 
+// ---------- layout helpers ----------
+function AddText(Parent: TWinControl; const Text: String; X, Y, W: Integer): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(WizardForm);
+  Result.Parent := Parent;
+  Result.AutoSize := False;
+  Result.WordWrap := True;
+  Result.Left := X;
+  Result.Top := Y;
+  Result.Width := W;
+  Result.Font.Name := WizardForm.Font.Name;
+  Result.Caption := Text;
+  Result.AdjustHeight();
+end;
+
+// Accent icon + bold title + one line of detail. Returns the Y position for the next row.
+function AddFeature(const Glyph, Title, Detail: String; Y: Integer): Integer;
+var
+  Icon, Head, Body: TNewStaticText;
+  X, W: Integer;
+begin
+  X := WizardForm.WelcomeLabel1.Left;
+  W := WizardForm.WelcomeLabel1.Width - ScaleX(34);
+
+  Icon := AddText(WizardForm.WelcomePage, '', X, Y + ScaleY(3), ScaleX(28));
+  Icon.Font.Name := 'Segoe MDL2 Assets';   // ships with Windows 10 and 11
+  Icon.Font.Size := 14;
+  Icon.Font.Color := Accent;
+  Icon.Caption := Glyph;
+  Icon.AdjustHeight();
+
+  Head := AddText(WizardForm.WelcomePage, '', X + ScaleX(34), Y, W);
+  Head.Font.Style := [fsBold];
+  Head.Caption := Title;
+  Head.AdjustHeight();
+
+  Body := AddText(WizardForm.WelcomePage, Detail, Head.Left, Head.Top + Head.Height + ScaleY(1), W);
+  Result := Body.Top + Body.Height + ScaleY(12);
+end;
+
+// Shown only when a version is already installed
+procedure CreateOptionsPage();
+var
+  Note: TNewStaticText;
+begin
+  OptionsPage := CreateCustomPage(wpSelectTasks, 'Your settings',
+    'Keep things as they are, or start over.');
+
+  ResetCheck := TNewCheckBox.Create(WizardForm);
+  ResetCheck.Parent := OptionsPage.Surface;
+  ResetCheck.Width := OptionsPage.SurfaceWidth;
+  ResetCheck.Height := ScaleY(22);
+  ResetCheck.Caption := 'Reset VLC Updater to its default settings';
+  ResetCheck.Checked := False;
+
+  Note := AddText(OptionsPage.Surface,
+    'Deletes the updater''s saved settings and cached VLC installers, and turns background checks off. ' +
+    'Your VLC settings are not touched. Leave this unticked to keep everything.',
+    ScaleX(20), ResetCheck.Top + ResetCheck.Height + ScaleY(6), OptionsPage.SurfaceWidth - ScaleX(20));
+end;
+
 procedure InitializeWizard();
 var
   V: TWindowsVersion;
+  Y: Integer;
 begin
   // Segoe UI Variable is the Windows 11 font; Windows 10 keeps the default.
   GetWindowsVersionEx(V);
@@ -165,57 +255,198 @@ begin
   begin
     WizardForm.Font.Name := 'Segoe UI Variable Text';
     WizardForm.WelcomeLabel1.Font.Name := 'Segoe UI Variable Display';
+    WizardForm.WelcomeLabel2.Font.Name := 'Segoe UI Variable Text';
     WizardForm.FinishedHeadingLabel.Font.Name := 'Segoe UI Variable Display';
     WizardForm.PageNameLabel.Font.Name := 'Segoe UI Variable Display';
   end;
-  WizardForm.WelcomeLabel1.Font.Size := 18;
-  WizardForm.FinishedHeadingLabel.Font.Size := 18;
+  WizardForm.WelcomeLabel1.Font.Size := 22;
+  WizardForm.FinishedHeadingLabel.Font.Size := 20;
   WizardForm.PageNameLabel.Font.Color := Accent;
 
   case Mode of
     0: begin
          WizardForm.WelcomeLabel1.Caption := 'VLC Updater';
-         WizardForm.WelcomeLabel2.Caption :=
-           'Keeps your VLC nightly current.' + #13#10 + #13#10 + #$2713 +
-           '  Installs just for you, no admin rights' + #13#10 + #$2713 +
-           '  Never touches your VLC settings' + #13#10 + #$2713 +
-           '  Background checks stay off unless you turn them on' + #13#10 + #$2713 +
-           '  Built for {#MyArchLabel} Windows';
+         WizardForm.WelcomeLabel2.Caption := 'Keeps your VLC nightly current.';
        end;
     1: begin
          WizardForm.Caption := 'Update {#MyAppName}';
          WizardForm.WelcomeLabel1.Caption := 'Update available';
-         WizardForm.WelcomeLabel2.Caption :=
-           OldVersion + '  ' + #$2192 + '  ' + NewVersion + #13#10 + #13#10 +
-           'Your updater settings and VLC configuration are kept.';
+         WizardForm.WelcomeLabel2.Caption := OldVersion + '  ' + #$2192 + '  ' + NewVersion;
        end;
     2: begin
          WizardForm.Caption := 'Reinstall {#MyAppName}';
          WizardForm.WelcomeLabel1.Caption := 'Reinstall';
-         WizardForm.WelcomeLabel2.Caption :=
-           'Version ' + OldVersion + ' is already installed.' + #13#10 + #13#10 +
-           'This refreshes its program files. Your settings are kept.';
+         WizardForm.WelcomeLabel2.Caption := 'Version ' + OldVersion + ' is already installed.';
        end;
     3: begin
          WizardForm.Caption := 'Install an older version?';
          WizardForm.WelcomeLabel1.Caption := 'Older version';
          WizardForm.WelcomeLabel2.Caption :=
-           'Version ' + OldVersion + ' is installed. This setup contains ' + NewVersion + '.' + #13#10 + #13#10 +
-           'Continuing will replace it. Your settings are kept.';
+           'Version ' + OldVersion + ' is installed. This setup contains ' + NewVersion + '.';
        end;
   end;
+
+  WizardForm.WelcomeLabel1.AdjustHeight();
+  WizardForm.WelcomeLabel2.Top :=
+    WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(6);
+  WizardForm.WelcomeLabel2.AdjustHeight();
+  Y := WizardForm.WelcomeLabel2.Top + WizardForm.WelcomeLabel2.Height + ScaleY(22);
+
+  if Mode = 0 then
+  begin
+    if IsAdminInstallMode() then
+      Y := AddFeature(#$E716, 'For everyone', 'Installs for all users of this PC.', Y)
+    else
+      Y := AddFeature(#$E77B, 'Just for you', 'No admin rights needed.', Y);
+    Y := AddFeature(#$E72E, 'Your VLC stays yours', 'VLC settings are never touched.', Y);
+    Y := AddFeature(#$E895, 'You''re in control', 'Background checks stay off until you turn them on.', Y);
+    AddFeature(#$E7F4, 'Made for your PC', 'Built for {#MyArchLabel} Windows.', Y);
+  end
+  else
+  begin
+    Y := AddFeature(#$E713, 'Settings kept', 'Your updater preferences carry over.', Y);
+    AddFeature(#$E72E, 'VLC untouched', 'Your VLC configuration stays as it is.', Y);
+  end;
+
+  CreateOptionsPage();
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  // All-users: the folder is fixed to Program Files, and a reset would hit the admin's profile
+  Result := ((PageID = OptionsPage.ID) and ((Mode = 0) or IsAdminInstallMode()))
+    or ((PageID = wpSelectDir) and IsAdminInstallMode());
+end;
+
+// ---------- folder guard ----------
+// Setup and the uninstaller delete everything inside {app}, so only a folder of our own is acceptable.
+function Norm(const Path: String): String;
+begin
+  Result := Lowercase(AddBackslash(ExpandFileName(Path)));
+end;
+
+function IsInside(const Dir, Parent: String): Boolean;
+begin
+  Result := Pos(Norm(Parent), Norm(Dir)) = 1;
+end;
+
+function IsSame(const A, B: String): Boolean;
+begin
+  Result := Norm(A) = Norm(B);
+end;
+
+function FolderIsEmpty(const Dir: String): Boolean;
+var
+  Rec: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Dir) + '*', Rec) then
+  try
+    repeat
+      if (Rec.Name <> '.') and (Rec.Name <> '..') then
+        Result := False;
+    until not FindNext(Rec);
+  finally
+    FindClose(Rec);
+  end;
+end;
+
+// Returns '' if the folder is safe, otherwise the reason it isn't
+function FolderProblem(const Dir: String): String;
+var
+  Previous, Profile: String;
+begin
+  Result := '';
+  Profile := GetEnv('USERPROFILE');
+
+  if Length(RemoveBackslashUnlessRoot(ExpandFileName(Dir))) <= 3 then
+    Result := 'A whole drive can''t be used.'
+  else if IsInside(Dir, ExpandConstant('{win}')) or
+    IsInside(Dir, ExpandConstant('{localappdata}\VlcUpdater')) or
+    IsInside(Dir, ExpandConstant('{userappdata}\vlc')) then
+    Result := 'That folder is reserved.'
+  else if IsSame(Dir, Profile) or IsSame(Dir, Profile + '\Downloads') or
+    IsSame(Dir, ExpandConstant('{userdocs}')) or IsSame(Dir, ExpandConstant('{userdesktop}')) or
+    IsSame(Dir, ExpandConstant('{commonpf}')) or IsSame(Dir, ExpandConstant('{commonpf32}')) or
+    IsSame(Dir, ExpandConstant('{localappdata}')) or IsSame(Dir, ExpandConstant('{userappdata}')) then
+    Result := 'That is a shared or personal folder.'
+  // The elevated uninstaller must not sit where ordinary users can replace it
+  else if IsAdminInstallMode() and not IsInside(Dir, ExpandConstant('{commonpf}')) then
+    Result := 'An all-users install has to be inside Program Files.'
+  else
+  begin
+    // Our default folder and the current install are fine; anything else must be new or empty
+    Previous := '';
+    RegQueryStringValue(HKA, UninstallKey, 'InstallLocation', Previous);
+    if not IsSame(Dir, ExpandConstant('{autopf}\{#MyAppName}')) and
+      not ((Previous <> '') and IsSame(Dir, Previous)) and
+      not FolderIsEmpty(Dir) then
+      Result := 'That folder already has files in it.';
+  end;
+
+  if Result <> '' then
+    Result := Result + #13#10 + 'Choose a new or empty folder. Setup deletes everything in the install folder.';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Problem: String;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+  begin
+    Problem := FolderProblem(WizardDirValue());
+    if Problem <> '' then
+    begin
+      SuppressibleMsgBox(Problem, mbError, MB_OK, IDOK);
+      Result := False;
+    end;
+  end;
+end;
+
+// Also covers /DIR= and silent installs. Runs before anything is deleted.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := FolderProblem(ExpandConstant('{app}'));
+end;
+
+function ActionName(): String;
+begin
+  case Mode of
+    1: Result := 'Update';
+    2: Result := 'Reinstall';
+  else
+    Result := 'Install';
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := ActionName() + ':' + NewLine + Space + '{#MyAppName} {#MyAppVersion} ({#MyArchLabel})' + NewLine;
+  if Mode <> 0 then
+  begin
+    Result := Result + NewLine + 'Settings:' + NewLine + Space;
+    if ResetCheck.Checked then
+      Result := Result + 'Reset to defaults' + NewLine
+    else
+      Result := Result + 'Keep my settings' + NewLine;
+  end;
+  if MemoTasksInfo <> '' then
+    Result := Result + NewLine + MemoTasksInfo + NewLine;
+  Result := Result + NewLine + MemoDirInfo;
+  if MemoDirInfo = '' then
+    Result := Result + 'Install location:' + NewLine + Space + ExpandConstant('{app}');
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
   case CurPageID of
     wpWelcome:
-      case Mode of
-        1: WizardForm.NextButton.Caption := 'Update';
-        2: WizardForm.NextButton.Caption := 'Reinstall';
-      else
-        WizardForm.NextButton.Caption := 'Install';
-      end;
+      WizardForm.NextButton.Caption := 'Get started';
+
+    wpReady:
+      WizardForm.NextButton.Caption := ActionName();
 
     wpInstalling:
       begin
@@ -236,13 +467,12 @@ begin
         if Mode = 0 then
         begin
           WizardForm.FinishedHeadingLabel.Caption := 'You''re all set';
-          WizardForm.FinishedLabel.Caption :=
-            '{#MyAppName} is installed. Find it in your Start menu whenever you want to update VLC.';
+          WizardForm.FinishedLabel.Caption := '{#MyAppName} is installed and ready to go.';
         end
         else
         begin
-          WizardForm.FinishedHeadingLabel.Caption := 'Updated to ' + NewVersion;
-          WizardForm.FinishedLabel.Caption := 'Your settings were kept. You''re good to go.';
+          WizardForm.FinishedHeadingLabel.Caption := 'All done';
+          WizardForm.FinishedLabel.Caption := '{#MyAppName} ' + NewVersion + ' is ready.';
         end;
       end;
   end;
@@ -267,7 +497,16 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
 begin
+  // Never reset during a silent self-update
+  if (CurStep = ssInstall) and (not WizardSilent()) and (Mode <> 0) and ResetCheck.Checked then
+  begin
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "VlcUpdater Background Check" /F', '',
+      SW_HIDE, ewWaitUntilTerminated, Code);
+    DelTree(ExpandConstant('{localappdata}\VlcUpdater'), True, True, True);
+  end;
   if CurStep = ssPostInstall then RefreshIconCache();
 end;
 
@@ -284,21 +523,30 @@ begin
   Exec(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
-function InitializeUninstall(): Boolean;
-begin
-  // Remove the scheduled task first so nothing restarts the app, then close it so its files can be deleted.
-  RunHidden(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "' + BgTaskName + '" /F');
-  RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExe}');
-  Result := True;
-end;
+var
+  KeepSettings: Boolean;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  // Runs after the user has confirmed the uninstall
+  if CurUninstallStep = usUninstall then
+  begin
+    // Silent uninstalls remove everything
+    KeepSettings := SuppressibleTaskDialogMsgBox('Keep your updater settings?',
+      'They can be picked up again if you reinstall. Your VLC settings are kept either way.',
+      mbConfirmation, MB_YESNO, ['Keep my settings', 'Remove everything'], 0, IDNO) = IDYES;
+
+    // Remove the scheduled task first so nothing restarts the app, then close it so its files can be deleted.
+    RunHidden(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "' + BgTaskName + '" /F');
+    RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExe}');
+  end;
+
   if CurUninstallStep = usPostUninstall then
   begin
     RefreshIconCache();
     // Saved settings, cached VLC installers, state file
-    DelTree(ExpandConstant('{localappdata}\VlcUpdater'), True, True, True);
+    if not KeepSettings then
+      DelTree(ExpandConstant('{localappdata}\VlcUpdater'), True, True, True);
     // Leftover self-update downloads
     DelTree(AddBackslash(GetEnv('TEMP')) + 'VlcUpdater', True, True, True);
 
