@@ -46,6 +46,7 @@ Add `/relaunch=1` to reopen the app after installation.
 - **Tough downloads** — Resumes after a dropped connection or stall, retries with backoff, and displays speed and time remaining.
 - **Changed digits** — Build numbers highlight removed digits in red and incoming digits in green.
 - **First-run guidance** — Asks *Is this the latest nightly?* and shows where VLC stores its build date if you're unsure.
+- **Broken nightly protection** *(off by default)* — If a new build won't start, goes back to the previous one and skips the broken one. Not used while running as administrator.
 - **Self-update** — Updates itself directly from this repository's GitHub Releases (see [Self-update](#self-update)).
 
 ### Tabs

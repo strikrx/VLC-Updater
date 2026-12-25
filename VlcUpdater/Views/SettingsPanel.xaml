@@ -19,55 +19,10 @@
                 </Expander.Header>
                 <StackPanel Spacing="12">
                     <v:ToggleRow x:Name="AutoRow" Glyph="&#xE895;" Title="Update VLC automatically" Hint="Installs a new nightly as soon as this app opens." />
+                    <v:ToggleRow x:Name="BrokenRow" Glyph="&#xE72E;" Title="Protect against broken nightlies" Hint="If a new build won't start, go back to the last one. Windows asks permission again." />
                     <v:ToggleRow x:Name="LaunchRow" Glyph="&#xE768;" Title="Open VLC after updating" />
                     <ComboBox x:Name="PausePicker" Header="Pause automatic installs" HorizontalAlignment="Stretch" SelectionChanged="PausePicker_SelectionChanged" />
                     <TextBlock x:Name="PauseHintText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
-                    <ComboBox x:Name="IntervalPicker" Header="Check while this window is open" HorizontalAlignment="Stretch" SelectionChanged="IntervalPicker_SelectionChanged" />
-                    <StackPanel x:Name="ArchCard" Visibility="Collapsed">
-                        <ComboBox x:Name="ArchPicker" Header="VLC build" HorizontalAlignment="Stretch" SelectionChanged="ArchPicker_SelectionChanged" />
-                    </StackPanel>
-                </StackPanel>
-            </Expander>
-            <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
-                <Expander.Header>
-                    <Grid ColumnSpacing="14" Padding="0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE777;" Foreground="{StaticResource VnuBrandBrush}" />
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="Updater" />
-                            <TextBlock Text="Keeping VLC Updater itself current" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-                </Expander.Header>
-                <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock x:Name="VersionText" VerticalAlignment="Center" />
-                        <Button x:Name="CheckUpdaterButton" Grid.Column="1" Content="Check for updates" Click="CheckUpdaterButton_Click" />
-                    </Grid>
-                    <v:ToggleRow x:Name="SelfRow" Glyph="&#xE777;" Title="Update the Updater automatically" Hint="Required updates install even when this is off." />
-                    <v:ToggleRow x:Name="WhatsNewRow" Glyph="&#xE789;" Title="Show what's new when it updates" />
-                    <v:ToggleRow x:Name="PreRow" Glyph="&#xE7C1;" Title="Include pre-releases" Hint="Updater only. VLC is not affected." />
-                </StackPanel>
-            </Expander>
-            <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
-                <Expander.Header>
-                    <Grid ColumnSpacing="14" Padding="0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xEA8F;" Foreground="{StaticResource VnuBrandBrush}" />
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="Background" />
-                            <TextBlock Text="Notifications while the app is closed" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-                </Expander.Header>
-                <StackPanel Spacing="12">
-                    <v:ToggleRow x:Name="BgRow" Glyph="&#xEA8F;" Title="Check for new nightlies in the background" />
-                    <TextBlock x:Name="BgStatusText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
-                    <StackPanel x:Name="BgOptions" Spacing="8">
-                        <ComboBox x:Name="BgIntervalPicker" Header="How often" HorizontalAlignment="Stretch" SelectionChanged="BgIntervalPicker_SelectionChanged" />
-                        <HyperlinkButton x:Name="BgNowLink" Content="Run a check now" Click="BgNowLink_Click" Padding="0,2" />
-                    </StackPanel>
                 </StackPanel>
             </Expander>
             <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
@@ -107,7 +62,78 @@
                 </StackPanel>
             </Expander>
 
+            <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                <Expander.Header>
+                    <Grid ColumnSpacing="14" Padding="0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xEA8F;" Foreground="{StaticResource VnuBrandBrush}" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Background" />
+                            <TextBlock Text="Notifications while the app is closed" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Expander.Header>
+                <StackPanel Spacing="12">
+                    <v:ToggleRow x:Name="BgRow" Glyph="&#xEA8F;" Title="Check for new nightlies in the background" />
+                    <TextBlock x:Name="BgStatusText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
+                    <StackPanel x:Name="BgOptions" Spacing="8">
+                        <ComboBox x:Name="BgIntervalPicker" Header="How often" HorizontalAlignment="Stretch" SelectionChanged="BgIntervalPicker_SelectionChanged" />
+                        <HyperlinkButton x:Name="BgNowLink" Content="Run a check now" Click="BgNowLink_Click" Padding="0,2" />
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
             <v:YtDlpCard x:Name="YtDlpGroup" />
+
+            <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                <Expander.Header>
+                    <Grid ColumnSpacing="14" Padding="0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE777;" Foreground="{StaticResource VnuBrandBrush}" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Updater" />
+                            <TextBlock Text="Keeping VLC Updater itself current" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Expander.Header>
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="VersionText" VerticalAlignment="Center" />
+                        <Button x:Name="CheckUpdaterButton" Grid.Column="1" Content="Check for updates" Click="CheckUpdaterButton_Click" />
+                    </Grid>
+                    <v:ToggleRow x:Name="SelfRow" Glyph="&#xE777;" Title="Update the Updater automatically" Hint="Required updates install even when this is off." />
+                    <v:ToggleRow x:Name="WhatsNewRow" Glyph="&#xE789;" Title="Show what's new when it updates" />
+                </StackPanel>
+            </Expander>
+            <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                <Expander.Header>
+                    <Grid ColumnSpacing="14" Padding="0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE90F;" Foreground="{StaticResource VnuBrandBrush}" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Advanced" />
+                            <TextBlock Text="Troubleshooting, testing and reset" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Expander.Header>
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="IntervalPicker" Header="Check while this window is open" HorizontalAlignment="Stretch" SelectionChanged="IntervalPicker_SelectionChanged" />
+                    <StackPanel x:Name="ArchCard" Visibility="Collapsed">
+                        <ComboBox x:Name="ArchPicker" Header="VLC build" HorizontalAlignment="Stretch" SelectionChanged="ArchPicker_SelectionChanged" />
+                    </StackPanel>
+                    <v:ToggleRow x:Name="PreRow" Glyph="&#xE7C1;" Title="Include pre-releases" Hint="Updater only. VLC is not affected." />
+                    <Button x:Name="DiagnosticsButton" Content="Copy diagnostics" Click="DiagnosticsButton_Click" />
+                    <TextBlock Text="Versions, recent activity and errors, for a bug report. Look it over before you share it." Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
+                    <StackPanel>
+                    <HyperlinkButton x:Name="SetupLink" Click="SetupLink_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE90F;" FontSize="14" /><TextBlock Text="Run setup again" /></StackPanel>
+                    </HyperlinkButton>
+                    <HyperlinkButton x:Name="ResetLink" Click="ResetLink_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE777;" FontSize="14" /><TextBlock Text="Reset everything" /></StackPanel>
+                    </HyperlinkButton>
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
 
             <v:AdminCard x:Name="Admin" />
 
@@ -122,12 +148,6 @@
                     </HyperlinkButton>
                     <HyperlinkButton x:Name="ReleasesLink" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
                         <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE896;" FontSize="14" /><TextBlock Text="Releases" /></StackPanel>
-                    </HyperlinkButton>
-                    <HyperlinkButton x:Name="SetupLink" Click="SetupLink_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE90F;" FontSize="14" /><TextBlock Text="Run setup again" /></StackPanel>
-                    </HyperlinkButton>
-                    <HyperlinkButton x:Name="ResetLink" Click="ResetLink_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE777;" FontSize="14" /><TextBlock Text="Reset everything" /></StackPanel>
                     </HyperlinkButton>
                 </StackPanel>
             </Border>

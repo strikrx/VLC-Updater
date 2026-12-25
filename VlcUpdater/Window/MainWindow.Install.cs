@@ -8,7 +8,7 @@ namespace VlcUpdater;
 public sealed partial class MainWindow
 {
     /// <summary>Install one specific nightly chosen in the Builds tab (works offline if it is cached).</summary>
-    private async Task InstallFolderAsync(string folder)
+    private async Task InstallFolderAsync(string folder, bool protect = true)
     {
         Status.Set(Strings.Preparing, folder, Phase.Working);
 
@@ -17,15 +17,15 @@ public sealed partial class MainWindow
         catch (HttpRequestException) { /* offline: the cache may still have it */ }
         build ??= InstallerCache.TryGetBuild(folder, _target);
 
-        await InstallBuildAsync(build ?? throw new InvalidOperationException(Strings.NoExeForBuild));
+        await InstallBuildAsync(build ?? throw new InvalidOperationException(Strings.NoExeForBuild), protect);
     }
 
-    private async Task InstallBuildAsync(BuildInfo build)
+    private async Task InstallBuildAsync(BuildInfo build, bool protect = true)
     {
         _pending = null;
         try
         {
-            await InstallCoreAsync(build);
+            await InstallCoreAsync(build, protect);
         }
         catch
         {
@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task InstallCoreAsync(BuildInfo build)
+    private async Task InstallCoreAsync(BuildInfo build, bool protect)
     {
         var current = VlcLocator.Find();
         if (current?.Arch is { } have && have != build.Arch && !await ConfirmArchSwitchAsync(have, build.Arch))
@@ -55,6 +55,14 @@ public sealed partial class MainWindow
         using var pin = await InstallerCache.PinAsync(installer, sha512, System.Security.Cryptography.SHA512.Create(), Ct);
 
         var wasRunning = await CloseVlcAsync();
+
+        // Broken-build protection only judges a new build if the one being replaced passes the same test,
+        // so something odd about this PC can't cause a false rollback.
+        var canTest = false;
+        if (protect && _state.BrokenBuildProtection && !Elevation.IsElevated && build.Arch == _target
+            && _state.InstalledBuild is { } replaced && replaced != build.Folder
+            && VlcLocator.Find(build.Arch) is { } previous && previous.Arch == build.Arch)
+            canTest = await VlcProcess.StartsCleanlyAsync(previous.Exe, Ct);
 
         var installed = false;
         var stuck = false;
@@ -115,12 +123,53 @@ public sealed partial class MainWindow
         if (from is not null && from != build.Folder) _justUpdated = (from, build.Folder);
         if (_state.RemoveVlcShortcut && Elevation.IsElevated) AdminTools.RemoveDesktopShortcut();
 
+        if (canTest && from is not null)
+        {
+            Status.Set(Strings.TestingBuild, build.Folder, Phase.Working);
+            Status.SetBar(true);
+            if (!await VlcProcess.StartsCleanlyAsync(after.Exe, Ct))
+            {
+                await RollBackAsync(build.Folder, from, wasRunning);
+                return;
+            }
+        }
+
         var note = actualArch != build.Arch ? Strings.ArchNote(actualArch, build.Arch) : "";
         Status.Set(Strings.Updated, Strings.UpdatedDetail(build.Folder, actualArch, note), Phase.Good, vlcCurrent: true);
 
         if (_state.LaunchAfterUpdate || wasRunning)
         {
             try { VlcProcess.Launch(); } catch (Exception ex) { CrashLog.Write(ex); } // the update itself worked
+        }
+    }
+
+    /// <summary>The new build won't start: reinstall the one it replaced and skip the broken one.</summary>
+    private async Task RollBackAsync(string bad, string back, bool wasRunning)
+    {
+        Status.Set(Strings.RollingBack, Strings.RollingBackDetail(bad, back), Phase.Warn);
+        try
+        {
+            await InstallFolderAsync(back, protect: false);
+        }
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            CrashLog.Write(ex);
+            _state.SkippedBuild = bad;
+            StateStore.Save(_state);
+            Status.Set(Strings.RollbackFailedTitle, Strings.RollbackFailed(bad, back, ex.Message), Phase.Bad);
+            return; // "Update now" is left pointing at the previous build
+        }
+        if (_state.InstalledBuild != back) return;
+
+        _state.SkippedBuild = bad;
+        _state.PreviousBuild = _state.PreviousHash = _state.PreviousArch = null;
+        _justUpdated = null;
+        StateStore.Save(_state);
+        Builds.SetSkipped(bad);
+        Status.Set(Strings.RolledBackTitle, Strings.RolledBack(bad, back), Phase.Warn);
+        if (wasRunning && !_state.LaunchAfterUpdate)
+        {
+            try { VlcProcess.Launch(); } catch (Exception ex) { CrashLog.Write(ex); }
         }
     }
 

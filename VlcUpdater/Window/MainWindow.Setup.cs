@@ -13,6 +13,7 @@ public sealed partial class MainWindow
         static ToggleSwitch Switch(string header, bool on) => new() { Header = header, IsOn = on };
         var auto = Switch("Install VLC updates automatically", _state.AutoUpdate);
         var launch = Switch("Open VLC after an update", _state.LaunchAfterUpdate);
+        var protect = Switch("Go back if a new nightly won't start", _state.BrokenBuildProtection);
         var background = Switch("Notify me about new nightlies in the background", _state.BackgroundCheck);
         var self = Switch("Update the Updater automatically", _state.AutoUpdateSelf);
         var ytDlp = Switch("Use yt-dlp features (if installed)", _state.YtDlpEnabled);
@@ -29,7 +30,7 @@ public sealed partial class MainWindow
         (string Title, string Text, FrameworkElement[] Switches)[] pages =
         [
             ("Welcome to VLC Updater", "A few quick choices. Everything can be changed later in Settings.", []),
-            ("VLC updates", "How should new nightlies be handled?", [auto, launch, background]),
+            ("VLC updates", "How should new nightlies be handled?", [auto, protect, launch, background]),
             ("Updater and extras", "Updates for the Updater, and yt-dlp.", [self, ytDlp]),
             ("Look", "Pick a color. You can change it in Settings.", [accent]),
             ("All set", "Press Finish to save and check for the latest VLC nightly.", [])
@@ -63,6 +64,7 @@ public sealed partial class MainWindow
         {
             _state.AutoUpdate = auto.IsOn;
             _state.LaunchAfterUpdate = launch.IsOn;
+            _state.BrokenBuildProtection = protect.IsOn;
             _state.BackgroundCheck = background.IsOn;
             _state.AutoUpdateSelf = self.IsOn;
             _state.YtDlpEnabled = ytDlp.IsOn;

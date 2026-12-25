@@ -76,7 +76,7 @@
 <CheckBox x:Name="AutoSubsBox" Grid.Row="0" Grid.Column="1" MinWidth="0"><TextBlock Text="Include auto-generated" TextWrapping="Wrap"/></CheckBox>
 <CheckBox x:Name="EmbedSubsBox" Grid.Row="1" Grid.Column="0" MinWidth="0"><TextBlock Text="Put them inside the video" TextWrapping="Wrap"/></CheckBox>
 <CheckBox x:Name="SkipBox" Grid.Row="1" Grid.Column="1" MinWidth="0"><TextBlock Text="Subtitles and extras only, no video" TextWrapping="Wrap"/></CheckBox>
-</Grid><Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBox Grid.Column="0" x:Name="SubLangBox" Header="Languages" PlaceholderText="en.*,ja or all"/><ComboBox Grid.Column="1" x:Name="SubFormatPicker" Header="Convert to" HorizontalAlignment="Stretch"/></Grid></StackPanel>
+</Grid><Grid x:Name="SubDetail" ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBox Grid.Column="0" x:Name="SubLangBox" Header="Languages" PlaceholderText="en.*,ja or all"/><ComboBox Grid.Column="1" x:Name="SubFormatPicker" Header="Convert to" HorizontalAlignment="Stretch"/></Grid></StackPanel>
 <StackPanel Spacing="10" Visibility="Collapsed"><Grid ColumnSpacing="8">
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

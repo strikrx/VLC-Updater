@@ -257,13 +257,15 @@ public sealed partial class MainWindow : Window
         {
             Status.Set(Strings.CancelledTitle, Strings.CancelledDetail, Phase.Warn);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
         {
+            CrashLog.Write(ex);
             Status.Set(Strings.Timeout, Strings.TimeoutDetail, Phase.Bad);
             ScheduleRetry();
         }
         catch (HttpRequestException ex)
         {
+            CrashLog.Write(ex);
             Status.Set(Strings.WentWrong, ex.Message, Phase.Bad);
             ScheduleRetry();
         }
@@ -273,6 +275,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            CrashLog.Write(ex);
             Status.Set(Strings.WentWrong, ex.Message, Phase.Bad);
         }
         finally

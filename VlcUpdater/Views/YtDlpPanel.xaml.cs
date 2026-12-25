@@ -39,7 +39,7 @@ public sealed partial class YtDlpPanel : UserControl
         InspectButton.Click += (_, _) => { if (ValidUrl()) InspectClicked?.Invoke(this, Read()); };
         PreviewButton.Click += (_, _) =>
         {
-            CommandBox.Text = YtDlp.Preview(Read());
+            CommandBox.Text = YtDlp.Preview(Applicable(Read()));
             CommandBox.Visibility = Visibility.Visible;
         };
         InstallButton.Click += (_, _) => InstallClicked?.Invoke(this, EventArgs.Empty);
@@ -70,8 +70,83 @@ public sealed partial class YtDlpPanel : UserControl
             AudioRow.Visibility = audio ? Visibility.Visible : Visibility.Collapsed;
             VideoRow.Visibility = audio ? Visibility.Collapsed : Visibility.Visible;
             VideoExtraRow.Visibility = VideoRow.Visibility;
-            EmbedSubsBox.IsEnabled = !audio;
+            ShowApplicable();
         };
+        foreach (var box in new[] { SubsBox, AutoSubsBox, EmbedSubsBox, PlaylistBox })
+        {
+            box.Checked += (_, _) => ShowApplicable();
+            box.Unchecked += (_, _) => ShowApplicable();
+        }
+        AudioFormatPicker.SelectionChanged += (_, _) => ShowApplicable();
+        FromBox.TextChanged += (_, _) => ShowApplicable();
+        ToBox.TextChanged += (_, _) => ShowApplicable();
+    }
+
+    /// <summary>Hides the options that would do nothing with the current choices.</summary>
+    private void ShowApplicable()
+    {
+        static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+        var audio = ModePicker.SelectedIndex == 1;
+        var playlist = PlaylistBox.IsChecked == true;
+
+        EmbedSubsBox.Visibility = RecodePicker.Visibility = Show(!audio);
+        SubDetail.Visibility = Show(SubsBox.IsChecked == true || AutoSubsBox.IsChecked == true ||
+                                    (!audio && EmbedSubsBox.IsChecked == true));
+        AudioQualityPicker.Visibility = Show(Pick(AudioFormatPicker) is not ("flac" or "wav" or "best"));
+        ExactBox.Visibility = Show(FromBox.Text.Trim().Length > 0 || ToBox.Text.Trim().Length > 0);
+        BreakBox.Visibility = ReverseBox.Visibility = RandomBox.Visibility = AbortBox.Visibility =
+            ItemsBox.Visibility = MaxBox.Visibility = Show(playlist);
+    }
+
+    /// <summary>Hidden choices are kept for next time but not sent to yt-dlp.</summary>
+    private static DownloadRequest Applicable(DownloadRequest r)
+    {
+        var list = r.Playlist;
+        return r with
+        {
+            EmbedSubtitles = !r.AudioOnly && r.EmbedSubtitles,
+            Recode = r.AudioOnly ? "" : r.Recode,
+            ExactCuts = (r.From.Length > 0 || r.To.Length > 0) && r.ExactCuts,
+            BreakOnExisting = list && r.BreakOnExisting, Reverse = list && r.Reverse, Random = list && r.Random,
+            AbortOnError = list && r.AbortOnError, Items = list ? r.Items : "", MaxDownloads = list ? r.MaxDownloads : 0
+        };
+    }
+
+    /// <summary>What is remembered between runs: everything except what belongs to one particular link.</summary>
+    public DownloadRequest Options => Read() with { Url = "", Folder = "", From = "", To = "", Items = "" };
+
+    private void Restore(DownloadRequest o)
+    {
+        Select(QualityPicker, o.MaxHeight.ToString()); Select(ContainerPicker, o.Container);
+        Select(CodecPicker, o.Codec); Select(FpsPicker, o.Fps); Select(AudioFormatPicker, o.AudioFormat);
+        Select(AudioQualityPicker, o.AudioQuality); Select(SubFormatPicker, o.SubtitleFormat);
+        Select(SponsorPicker, o.Sponsors); Select(CookiesPicker, o.CookiesBrowser);
+        Select(ImpersonatePicker, o.Impersonate); Select(RecodePicker, o.Recode);
+
+        SubsBox.IsChecked = o.Subtitles; AutoSubsBox.IsChecked = o.AutoSubtitles; EmbedSubsBox.IsChecked = o.EmbedSubtitles;
+        SkipBox.IsChecked = o.SkipDownload; MetaBox.IsChecked = o.EmbedMetadata; ThumbBox.IsChecked = o.EmbedThumbnail;
+        ChaptersBox.IsChecked = o.EmbedChapters; ThumbFileBox.IsChecked = o.WriteThumbnail;
+        InfoJsonBox.IsChecked = o.WriteInfoJson; DescBox.IsChecked = o.WriteDescription;
+        CommentsBox.IsChecked = o.WriteComments; LinkBox.IsChecked = o.WriteLink; ExactBox.IsChecked = o.ExactCuts;
+        SplitBox.IsChecked = o.SplitChapters; LiveStartBox.IsChecked = o.LiveFromStart; PlaylistBox.IsChecked = o.Playlist;
+        ArchiveBox.IsChecked = o.UseArchive; BreakBox.IsChecked = o.BreakOnExisting; ReverseBox.IsChecked = o.Reverse;
+        RandomBox.IsChecked = o.Random; AbortBox.IsChecked = o.AbortOnError; GentleBox.IsChecked = o.Gentle;
+        Ipv4Box.IsChecked = o.Ipv4; SimpleNamesBox.IsChecked = o.SimpleNames; OverwriteBox.IsChecked = o.Overwrite;
+        MtimeBox.IsChecked = o.Mtime; NoPartBox.IsChecked = o.NoPart; KeepBox.IsChecked = o.KeepSource;
+
+        SubLangBox.Text = o.SubtitleLanguages; RemoveChaptersBox.Text = o.RemoveChapters;
+        AfterBox.Text = o.DateAfter; BeforeBox.Text = o.DateBefore; MinSizeBox.Text = o.MinSize; MaxSizeBox.Text = o.MaxSize;
+        MatchBox.Text = o.Match; RateBox.Text = o.RateLimit; ThrottleBox.Text = o.ThrottledRate; ProxyBox.Text = o.Proxy;
+        CookieFileBox.Text = o.CookiesFile; NameBox.Text = o.NameTemplate; FormatBox.Text = o.FormatCode; ExtraBox.Text = o.Extra;
+
+        WaitBox.Value = o.WaitSeconds; MaxBox.Value = o.MaxDownloads; AgeBox.Value = o.AgeLimit;
+        FragmentsBox.Value = o.Fragments; RetriesBox.Value = o.Retries; SleepBox.Value = o.SleepSeconds;
+        TimeoutBox.Value = o.Timeout; TrimNameBox.Value = o.TrimNames;
+    }
+
+    private static void Select(ComboBox box, string value)
+    {
+        if (box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == value) is { } item) box.SelectedItem = item;
     }
 
     private bool _applying;
@@ -116,6 +191,8 @@ public sealed partial class YtDlpPanel : UserControl
         Folder = s.DownloadFolder is { } saved && Directory.Exists(saved)
             ? saved
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        if (s.DownloadOptions is { } options) Restore(options);
+        ShowApplicable();
     }
 
     /// <summary>What was found on this PC decides what is shown and whether Download works.</summary>
@@ -158,12 +235,10 @@ public sealed partial class YtDlpPanel : UserControl
         MetaBox.IsChecked = ThumbBox.IsChecked = key == "mp3";
         SubsBox.IsChecked = SkipBox.IsChecked = key == "subs";
         MarkPreset(key);
+        ShowApplicable();
         // RadioButtons can report its change a moment later: keep the highlight until that has passed.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _applying = false);
         SetProgress(0, Strings.PresetApplied);
-
-        static void Select(ComboBox box, string value) =>
-            box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == value);
     }
 
     public void SetRunning(bool running)
@@ -206,7 +281,7 @@ public sealed partial class YtDlpPanel : UserControl
             SetProgress(0, Strings.DownloadBadTime);
             return;
         }
-        DownloadClicked?.Invoke(this, request);
+        DownloadClicked?.Invoke(this, Applicable(request));
     }
 
     private DownloadRequest Read()

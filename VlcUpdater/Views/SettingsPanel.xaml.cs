@@ -57,6 +57,7 @@ public sealed partial class SettingsPanel : UserControl
             CustomAccentButton.Flyout.Hide();
         };
         AutoRow.Toggled += (_, _) => Save(s => s.AutoUpdate = AutoRow.IsOn);
+        BrokenRow.Toggled += (_, _) => Save(s => s.BrokenBuildProtection = BrokenRow.IsOn);
         LaunchRow.Toggled += (_, _) => Save(s => s.LaunchAfterUpdate = LaunchRow.IsOn);
         SelfRow.Toggled += (_, _) => Save(s => s.AutoUpdateSelf = SelfRow.IsOn);
         WhatsNewRow.Toggled += (_, _) => Save(s => s.ShowWhatsNew = WhatsNewRow.IsOn);
@@ -93,6 +94,7 @@ public sealed partial class SettingsPanel : UserControl
         _state = state;
         _loading = true;
         AutoRow.IsOn = state.AutoUpdate;
+        BrokenRow.IsOn = state.BrokenBuildProtection;
         LaunchRow.IsOn = state.LaunchAfterUpdate;
         SelfRow.IsOn = state.AutoUpdateSelf;
         YtDlpGroup.IsAutoOn = state.YtDlpAutoUpdate;
@@ -140,6 +142,18 @@ public sealed partial class SettingsPanel : UserControl
     private void ResetLink_Click(object sender, RoutedEventArgs e) => ResetRequested?.Invoke(this, EventArgs.Empty);
 
     private void SetupLink_Click(object sender, RoutedEventArgs e) => SetupRequested?.Invoke(this, EventArgs.Empty);
+
+    private void DiagnosticsButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            data.SetText(Diagnostics.Build(_state));
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+            DiagnosticsButton.Content = Strings.Copied;
+        }
+        catch (Exception ex) { CrashLog.Write(ex); } // clipboard busy: the button keeps its label
+    }
 
     // ---------- window background ----------
 

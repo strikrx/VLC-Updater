@@ -69,8 +69,7 @@ public static class ActivityLog
     }
 }
 
-/// <summary>crash.log next to state.json: one line per unexpected error (kept under 64 KB).</summary>
-
+/// <summary>crash.log next to state.json: errors with where they happened. One older file is kept.</summary>
 public static class CrashLog
 {
     private static string FilePath => Path.Combine(StateStore.Dir, "crash.log");
@@ -81,10 +80,54 @@ public static class CrashLog
         try
         {
             Directory.CreateDirectory(StateStore.Dir);
-            if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 64 * 1024) File.Delete(FilePath);
-            var message = ex.Message.ReplaceLineEndings(" ");
-            File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm} {ex.GetType().Name}: {message}{Environment.NewLine}");
+            if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 64 * 1024)
+                File.Move(FilePath, FilePath + ".old", overwrite: true);
+
+            var text = new System.Text.StringBuilder();
+            text.AppendLine($"{DateTime.Now:yyyy-MM-dd HH:mm} v{Net.CurrentVersion} {ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")}");
+            if (ex.InnerException is { } inner)
+                text.AppendLine($"    caused by {inner.GetType().Name}: {inner.Message.ReplaceLineEndings(" ")}");
+            foreach (var line in (ex.StackTrace ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(6))
+                text.AppendLine("    " + line.Trim());
+            File.AppendAllText(FilePath, text.ToString());
         }
         catch { /* logging must never throw */ }
+    }
+
+    public static IEnumerable<string> Tail(int lines)
+    {
+        try { return File.Exists(FilePath) ? File.ReadLines(FilePath).TakeLast(lines).ToList() : []; }
+        catch { return []; }
+    }
+}
+
+/// <summary>
+/// The "Copy diagnostics" report. No download links or yt-dlp activity; the user folder and web addresses are masked.
+/// </summary>
+public static partial class Diagnostics
+{
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=://)[^\s/]*@|(?<=://[^\s/?#]+)[/?#][^\s]*")]
+    private static partial System.Text.RegularExpressions.Regex UrlDetail();
+
+    public static string Build(AppState s)
+    {
+        List<string> lines =
+        [
+            $"VLC Updater {Net.CurrentVersion} ({(Portable.IsPortable ? "portable" : SelfUpdater.IsInstalledCopy() ? "installed" : "unpacked")})",
+            $"Windows {Environment.OSVersion.Version}, {ArchInfo.ProcessArch.Label()}",
+            $"Administrator: {Elevation.IsElevated}",
+            $"VLC build: {s.InstalledBuild ?? "unknown"} {s.InstalledArch}; previous: {s.PreviousBuild ?? "none"}; skipped: {s.SkippedBuild ?? "none"}",
+            $"Auto update: {s.AutoUpdate}; broken-build protection: {s.BrokenBuildProtection}; background: {s.BackgroundCheck}; keep installers: {s.CacheInstallers}",
+            "",
+            "Recent activity:",
+            .. ActivityLog.Load().Where(e => e.Title != "yt-dlp").Take(20).Select(Strings.ActivityLine),
+            "",
+            "Recent errors:",
+            .. CrashLog.Tail(60)
+        ];
+        var report = string.Join(Environment.NewLine, lines);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (home.Length > 0) report = report.Replace(home, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        return UrlDetail().Replace(report, "");
     }
 }

@@ -63,6 +63,7 @@ public static class AppConfig
     public const int VlcKillPollMs = 300;    // ...this far apart, then install either way
     public const int InstallMaxMinutes = 10; // stop waiting for an installer that never finishes
     public const int InstallSettledSeconds = 8; // VLC is in place and quiet this long = done, even if setup lingers
+    public const int VlcStartTestSeconds = 45;  // broken-build protection: VLC must start and quit within this
 
     // ---- yt-dlp ----
     public const string YtDlpExe = "yt-dlp.exe";

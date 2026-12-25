@@ -19,6 +19,32 @@ public static class VlcProcess
         if (exe is not null) Elevation.OpenAsUser(exe); // never start VLC as administrator
     }
 
+    /// <summary>
+    /// Starts VLC with no window and tells it to quit at once. False if it crashes, fails or hangs.
+    /// The user's VLC settings are neither read nor written. Never call this as administrator.
+    /// </summary>
+    public static async Task<bool> StartsCleanlyAsync(string exe, CancellationToken ct)
+    {
+        var info = new ProcessStartInfo(exe) { UseShellExecute = false };
+        foreach (var arg in new[] { "-I", "dummy", "--ignore-config", "--no-one-instance", "vlc://quit" })
+            info.ArgumentList.Add(arg);
+        try
+        {
+            using var p = Process.Start(info)!;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(AppConfig.VlcStartTestSeconds));
+            try { await p.WaitForExitAsync(limit.Token); }
+            catch (OperationCanceledException)
+            {
+                p.Kill(entireProcessTree: true);
+                ct.ThrowIfCancellationRequested();
+                return false;
+            }
+            return p.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+
     /// <summary>Opens %APPDATA%\vlc (or %APPDATA% if VLC has no folder yet).</summary>
     public static void OpenConfigFolder()
     {

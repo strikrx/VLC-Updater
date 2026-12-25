@@ -74,6 +74,17 @@ public static class Strings
     public static string UndoDoneDetail(string back, string undone) =>
         $"VLC is on {back} again. {undone} won't be installed again; the next newer nightly will be.";
 
+    // ---- broken-build protection ----
+    public const string TestingBuild = "Making sure VLC starts\u2026";
+    public const string RollingBack = "The new build won't start";
+    public static string RollingBackDetail(string bad, string back) => $"{bad} failed to start. Going back to {back}.";
+    public const string RolledBackTitle = "Went back to the last working build";
+    public static string RolledBack(string bad, string back) =>
+        $"{bad} didn't start, so VLC is on {back} again. {bad} is skipped.";
+    public const string RollbackFailedTitle = "Couldn't go back";
+    public static string RollbackFailed(string bad, string back, string why) =>
+        $"{bad} didn't start and {back} couldn't be reinstalled: {why} Press Update now to try again.";
+
     // ---- results ----
     public const string Updated = "Updated successfully";
     public static string UpdatedDetail(string folder, VlcArch a, string note) =>

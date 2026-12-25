@@ -274,6 +274,7 @@ public sealed partial class MainWindow
         _state.DownloadMaxHeight = request.MaxHeight;
         _state.DownloadContainer = request.Container;
         _state.DownloadAudioFormat = request.AudioFormat;
+        _state.DownloadOptions = YtDlpPage.Options;
         StateStore.Save(_state);
 
         var started = DateTime.Now;

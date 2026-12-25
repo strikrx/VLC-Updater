@@ -24,6 +24,8 @@ public sealed class AppState
     /// <summary>true = install VLC updates as soon as the app opens; false = show "Update now" first.</summary>
     public bool AutoUpdate { get; set; } = true;
     public bool LaunchAfterUpdate { get; set; }
+    /// <summary>OFF by default. true = a new nightly that won't start is replaced by the previous one.</summary>
+    public bool BrokenBuildProtection { get; set; }
     /// <summary>true = run "yt-dlp -U" each time the app opens.</summary>
     public bool YtDlpAutoUpdate { get; set; } = true;
     // ---- yt-dlp tab: the choices remembered between runs ----
@@ -32,6 +34,8 @@ public sealed class AppState
     public int DownloadMaxHeight { get; set; }
     public string DownloadContainer { get; set; } = "mp4";
     public string DownloadAudioFormat { get; set; } = "mp3";
+    /// <summary>Every other choice on the yt-dlp tab. The link, trim times and playlist items are never saved.</summary>
+    public DownloadRequest? DownloadOptions { get; set; }
     /// <summary>yt-dlp wasn't found: don't look again before this (see YtDlpSchedule).</summary>
     public DateTime? YtDlpSkipUntil { get; set; }
     /// <summary>The updater version that last looked for yt-dlp. A new one looks again straight away.</summary>

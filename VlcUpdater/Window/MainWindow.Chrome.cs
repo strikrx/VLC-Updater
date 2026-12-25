@@ -103,6 +103,7 @@ public sealed partial class MainWindow
     private void SaveWindow()
     {
         _state.LastTab = NavIndex();
+        _state.DownloadOptions = YtDlpPage.Options;
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
         {
             (_state.WindowX, _state.WindowY) = (AppWindow.Position.X, AppWindow.Position.Y);
