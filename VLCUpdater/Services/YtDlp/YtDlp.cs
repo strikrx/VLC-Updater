@@ -146,14 +146,14 @@ public static partial class YtDlp
             "--progress-template", "download:VNUP|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
             "--progress-template", "postprocess:VNUW|%(progress.postprocessor)s",
             "--print", "after_move:VNUF|%(filepath)s");
-        a.AddRange(["-P", r.Folder, r.Playlist ? "--yes-playlist" : "--no-playlist"]);
+        a.AddRange((string[])["-P", r.Folder, r.Playlist ? "--yes-playlist" : "--no-playlist"]);
 
         var custom = r.FormatCode.Length > 0;
         Text("-f", r.FormatCode);
         if (r.AudioOnly)
         {
             Add(!custom, "-f", "ba/b");
-            a.AddRange(["-x", "--audio-format", r.AudioFormat, "--audio-quality", r.AudioQuality]);
+            a.AddRange((string[])["-x", "--audio-format", r.AudioFormat, "--audio-quality", r.AudioQuality]);
         }
         else
         {
@@ -182,12 +182,12 @@ public static partial class YtDlp
         Add(r.WriteDescription, "--write-description");
         Add(r.WriteComments, "--write-comments");
         Add(r.WriteLink, "--write-link");
-        if (r.Sponsors == "mark") a.AddRange(["--sponsorblock-mark", "all"]);
+        if (r.Sponsors == "mark") a.AddRange((string[])["--sponsorblock-mark", "all"]);
         else Text("--sponsorblock-remove", r.Sponsors);
 
         if (r.From.Length > 0 || r.To.Length > 0)
         {
-            a.AddRange(["--download-sections", $"*{(r.From.Length > 0 ? r.From : "0")}-{(r.To.Length > 0 ? r.To : "inf")}"]);
+            a.AddRange((string[])["--download-sections", $"*{(r.From.Length > 0 ? r.From : "0")}-{(r.To.Length > 0 ? r.To : "inf")}"]);
             Add(r.ExactCuts, "--force-keyframes-at-cuts");
         }
         Add(r.SplitChapters, "--split-chapters");
@@ -198,7 +198,7 @@ public static partial class YtDlp
         Add(r.UseArchive, "--download-archive", Path.Combine(r.Folder, "yt-dlp-archive.txt"));
         Add(r.BreakOnExisting, "--break-on-existing");
         // -I takes a slice; "::-1" means everything, last first.
-        if (r.Items.Length > 0) a.AddRange(["-I", r.Items]);
+        if (r.Items.Length > 0) a.AddRange((string[])["-I", r.Items]);
         else Add(r.Reverse, "-I", "::-1");
         Add(r.Random, "--playlist-random");
         Add(r.AbortOnError, "--abort-on-error");
@@ -232,7 +232,7 @@ public static partial class YtDlp
         Number("--trim-filenames", r.TrimNames);
 
         a.AddRange(SplitArgs(r.Extra));
-        a.AddRange(["--", r.Url]);
+        a.AddRange((string[])["--", r.Url]);
         return a;
     }
 
@@ -266,10 +266,10 @@ public static partial class YtDlp
     {
         var info = StartInfo(exe);
         List<string> args = ["--ignore-config", "--encoding", "utf-8", "--color", "never", "--no-playlist", "--list-formats", "--list-subs"];
-        if (r.CookiesBrowser.Length > 0) args.AddRange(["--cookies-from-browser", r.CookiesBrowser]);
-        if (r.CookiesFile.Length > 0) args.AddRange(["--cookies", r.CookiesFile]);
-        if (r.Proxy.Length > 0) args.AddRange(["--proxy", r.Proxy]);
-        args.AddRange(["--", r.Url]);
+        if (r.CookiesBrowser.Length > 0) args.AddRange((string[])["--cookies-from-browser", r.CookiesBrowser]);
+        if (r.CookiesFile.Length > 0) args.AddRange((string[])["--cookies", r.CookiesFile]);
+        if (r.Proxy.Length > 0) args.AddRange((string[])["--proxy", r.Proxy]);
+        args.AddRange((string[])["--", r.Url]);
         foreach (var arg in args) info.ArgumentList.Add(arg);
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
