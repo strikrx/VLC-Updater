@@ -56,6 +56,7 @@ public static class BackgroundRun
             var saved = StateStore.Load();
             saved.RequiredVersion = check.Required?.ToString();
             saved.RequiredManual = check.Required is not null && (check.RequiredManual || check.Update is null);
+            saved.RequiredReset = check.Required is not null && check.RequiredReset;
             StateStore.Save(saved);
 
             var self = check.Update;

@@ -12,10 +12,11 @@ public sealed partial class UpdateGate : UserControl
 
     public UpdateGate() => InitializeComponent();
 
-    public void Show(Version version, bool manual, string pageUrl)
+    public void Show(Version version, bool manual, bool reset, string pageUrl)
     {
         TitleText.Text = Strings.RequiredTitle(version);
-        DetailText.Text = manual ? Strings.RequiredManual : Strings.RequiredDetail;
+        DetailText.Text = (manual ? Strings.RequiredManual : Strings.RequiredDetail)
+                          + (reset ? " " + Strings.RequiredResets : "");
         PrimaryButton.Content = manual ? Strings.OpenDownloadPage : Strings.UpdateNow;
         PrimaryButton.IsEnabled = true;
         PageLink.NavigateUri = new Uri(pageUrl);

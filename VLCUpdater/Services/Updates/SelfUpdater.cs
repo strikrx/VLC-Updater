@@ -18,7 +18,8 @@ public sealed record SelfUpdateInfo(Version Version, string InstallerName, strin
 /// <param name="Update">The newest release above this build, or null.</param>
 /// <param name="Required">Highest newer release marked forced, or null.</param>
 /// <param name="ResetDue">A release between the last data reset and this build was marked #clear#.</param>
-public sealed record UpdateCheck(SelfUpdateInfo? Update, Version? Required = null, bool RequiredManual = false, bool ResetDue = false);
+public sealed record UpdateCheck(SelfUpdateInfo? Update, Version? Required = null, bool RequiredManual = false, bool ResetDue = false,
+    bool RequiredReset = false, bool RecacheDue = false);
 
 /// <summary>
 /// Updates this app from its own GitHub Releases. Each release carries one setup per CPU type plus a
@@ -83,8 +84,11 @@ public static class SelfUpdater
             .OrderByDescending(x => x.Version)
             .ToList();
 
-        var resetDue = published.Any(x => x.Version > dataVersion && x.Version <= Net.CurrentVersion
-                                          && x.Flags.HasFlag(ReleaseFlags.Clear));
+        // Tags on releases installed since the data was last checked. This also covers a setup the user ran by hand.
+        bool Installed(ReleaseFlags flag) => published.Any(x => x.Version > dataVersion && x.Version <= Net.CurrentVersion
+                                                                && x.Flags.HasFlag(flag));
+        var resetDue = Installed(ReleaseFlags.Clear);
+        var recacheDue = Installed(ReleaseFlags.Recache);
 
         var newer = published
             .Where(x => x.Version > Net.CurrentVersion && (allowPreRelease || !Flag(x.Release, "prerelease")))
@@ -99,7 +103,7 @@ public static class SelfUpdater
             update = await ReadReleaseAsync(x.Release, x.Version!, flags, ct).ConfigureAwait(false);
             if (update is not null) break; // else try the next newest (e.g. ARM64 setup missing)
         }
-        return new UpdateCheck(update, required, manual, resetDue);
+        return new UpdateCheck(update, required, manual, resetDue, flags.HasFlag(ReleaseFlags.Clear), recacheDue);
     }
 
     /// <summary>GitHub answers 403/429 with "x-ratelimit-remaining: 0" when the hourly budget is gone.</summary>

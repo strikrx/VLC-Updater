@@ -17,6 +17,7 @@ public static class Strings
     public static string RequiredTitle(Version v) => $"Version {Net.Label(Net.CurrentVersion)} \u2192 {Net.Label(v)}";
     public const string RequiredDetail = "This version of VLC Updater can't be used until it is updated.";
     public const string RequiredRestarting = "Installing. VLC Updater reopens by itself.";
+    public const string RequiredResets = "Updating resets this app's saved settings.";
     public const string RequiredDidNotFinish = "The last install didn't finish. Press Update now to try again.";
     public const string RequiredManual = "This update can't install itself. Download it from GitHub and run the setup.";
     public const string DataWasReset = "VLC Updater was reset. Settings, history and saved installers were cleared.";

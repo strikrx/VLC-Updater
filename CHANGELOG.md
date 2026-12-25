@@ -6,3 +6,7 @@
 ## Improved
 - Setup can install for all users, add a desktop icon, and reset the app's settings.
 - The app's files are now named VLCUpdater.
+- The update screen and release notes say when an update resets saved settings.
+
+## Fixes
+- Cached installers are now downloaded again after a manual update that asks for it.

@@ -40,6 +40,7 @@ public sealed partial class MainWindow
         if (check.ResetDue) DataReset.ScheduleAndRestart(_state); // returns only if Windows refused
         else
         {
+            if (check.RecacheDue) InstallerCache.Clear(); // before DataVersion moves on
             _state.DataVersion = Net.CurrentVersion.ToString();
             _state.ResetAtVersion = null; // forgets an install that never happened
         }
@@ -47,6 +48,7 @@ public sealed partial class MainWindow
         _selfUpdate = check.Update;
         _state.RequiredVersion = check.Required?.ToString();
         _state.RequiredManual = check.Required is not null && (check.RequiredManual || check.Update is null);
+        _state.RequiredReset = check.Required is not null && check.RequiredReset;
         StateStore.Save(_state);
 
         if (RefreshGate())
@@ -206,7 +208,7 @@ public sealed partial class MainWindow
         AppTitleBar.IsPaneToggleButtonVisible = required is null;
         PaintCaptionButtons(onGate: required is not null);
         if (required is not null)
-            Gate.Show(required, _state.RequiredManual || Portable.IsPortable,
+            Gate.Show(required, _state.RequiredManual || Portable.IsPortable, _state.RequiredReset,
                 _selfUpdate?.PageUrl ?? AppConfig.RepoUrl + "/releases/latest");
         return required is not null;
     }

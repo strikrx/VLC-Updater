@@ -103,6 +103,7 @@ public sealed class AppState
     public string? ResetAtVersion { get; set; }
     public string? RequiredVersion { get; set; }
     public bool RequiredManual { get; set; }
+    public bool RequiredReset { get; set; }
     /// <summary>The last updater setup that was started, and when (see ForcedInstall).</summary>
     public string? SelfInstallVersion { get; set; }
     public DateTime? SelfInstallAt { get; set; }
