@@ -60,6 +60,11 @@ if (download) fetch("https://api.github.com/repos/strikrx/VLC-Updater/releases/l
     };
     document.querySelectorAll("[data-file]").forEach(a => a.href = find(a.dataset.file) ?? a.href);
     const hints = await navigator.userAgentData?.getHighEntropyValues(["architecture"]).catch(() => null);
-    download.href = find(hints?.architecture === "arm" ? "Setup-arm64.exe" : "Setup-x64.exe") ?? download.href;
+    const mac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+    if (mac) download.lastChild.textContent = "Download for macOS";
+    // Browsers that don't say which chip a Mac has get the Apple Silicon build.
+    const file = mac ? `macOS-${hints?.architecture === "x86" ? "x86_64" : "arm64"}.dmg`
+      : hints?.architecture === "arm" ? "Setup-arm64.exe" : "Setup-x64.exe";
+    download.href = find(file) ?? download.href;
   })
   .catch(() => {});
