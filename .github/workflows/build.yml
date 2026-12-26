@@ -3,7 +3,29 @@ name: Build & Release
 # Manual only: Actions > Build & Release > Run workflow. Just press the green button:
 # the default publishes a release of the version in VERSION (x64 and ARM64).
 # For a small follow-up build, put -r1, -r2 ... after the version in VERSION (27.8-r1).
-run-name: "${{ inputs.mode || 'Pull request check' }}"
+# Optional: fill in "Version for the run title" to display e.g. v27.8 in the Actions run list.
+run-name: >-
+  ${{
+    github.event_name == 'pull_request'
+      && format('PR #{0} · {1}', github.event.pull_request.number, github.event.pull_request.title)
+      || format('{0} · {1} · {2}{3}{4}',
+           inputs.version_label
+             && (startsWith(inputs.version_label, 'v') && inputs.version_label || format('v{0}', inputs.version_label))
+             || format('#{0}', github.run_number),
+           startsWith(inputs.mode, 'Publish a pre-release') && 'Pre-release'
+             || startsWith(inputs.mode, 'Publish a release') && 'Release'
+             || startsWith(inputs.mode, 'Draft pre-release') && 'Draft pre-release'
+             || startsWith(inputs.mode, 'Draft release') && 'Draft release'
+             || 'Test build',
+           inputs.build == 'x64 + ARM64' && 'x64 + ARM64' || 'x64',
+           (github.event.repository.default_branch && github.ref_name != github.event.repository.default_branch)
+             && format(' · {0}', github.ref_name) || '',
+           startsWith(inputs.urgency, 'Required security') && ' · Required security'
+             || startsWith(inputs.urgency, 'Required') && ' · Required'
+             || startsWith(inputs.urgency, 'Security') && ' · Security'
+             || ''
+         )
+  }}
 
 on:
   pull_request:            # quick x64 build check, so Dependabot PRs are proven before merging
@@ -27,8 +49,12 @@ on:
         options:
           - "x64 + ARM64"
           - "x64 only (faster)"
+      version_label:
+        description: "🏷️ Version for the run title (optional — leave blank to read VERSION)"
+        type: string
+        default: ""
       notes:
-        description: "📝 Extra line for the release notes (optional)"
+        description: "📝 Extra note for the release notes (optional)"
         type: string
         default: ""
       urgency:
@@ -84,12 +110,14 @@ jobs:
       app: ${{ steps.v.outputs.app }}
       num: ${{ steps.v.outputs.num }}
       tag: ${{ steps.v.outputs.tag }}
+      status: ${{ steps.v.outputs.status }}
       matrix: ${{ steps.v.outputs.matrix }}
       arm64: ${{ steps.v.outputs.arm64 }}
       release: ${{ steps.v.outputs.release }}
       prerelease: ${{ steps.v.outputs.prerelease }}
       draft: ${{ steps.v.outputs.draft }}
       inno_url: ${{ steps.inno.outputs.url }}
+      inno_name: ${{ steps.inno.outputs.name }}
     steps:
       - uses: actions/checkout@main
         with:
@@ -104,13 +132,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ inputs.mode || 'Test build (publishes nothing)' }}
+          VERSION_LABEL: ${{ inputs.version_label }}
           WANT_ARM64: ${{ github.event_name == 'workflow_dispatch' && inputs.build == 'x64 + ARM64' }}
         run: |
           set -euo pipefail
 
-          ver=$(tr -d '[:space:]' < VERSION)
+          ver=$(sed '1s/^\xEF\xBB\xBF//' VERSION | tr -d '[:space:]')
           if ! [[ "$ver" =~ ^[0-9]+\.[0-9]+(\.[1-9][0-9]*)?(-r[1-9][0-9]*)?$ ]]; then
             echo "::error file=VERSION::VERSION must look like 27.1, 27.1.1 or 27.1-r2 (got '$ver')"; exit 1
+          fi
+
+          # Warn if the optional run-title label doesn't match VERSION.
+          if [[ -n "$VERSION_LABEL" ]]; then
+            clean_label=${VERSION_LABEL#v}
+            clean_label=${clean_label#V}
+            if [[ "$clean_label" != "$ver" ]]; then
+              echo "::warning::Run title label '$VERSION_LABEL' does not match VERSION '$ver'."
+            fi
           fi
 
           # The all-number form Windows and .NET compare: 27.8 stays 27.8, 27.8-r2 becomes 27.8.0.2.
@@ -144,6 +182,7 @@ jobs:
           [[ "$latest" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-r[0-9]+)?$ ]] || latest=""
           latestnum=""
           [[ -n "$latest" ]] && latestnum=$(numeric "$latest")
+
           status=new
           if [[ -n "$latest" ]]; then
             if [[ "$num" == "$latestnum" ]]; then
@@ -162,11 +201,11 @@ jobs:
           fi
 
           for f in VLCUpdater/VLCUpdater.csproj installer/installer.iss; do
-            grep -q "${ver%-r*}" "$f" || echo "::warning file=$f::Default version in this file doesn't match VERSION ($ver). CI overrides it, but local builds will differ."
+            grep -qF "${ver%-r*}" "$f" || echo "::warning file=$f::Default version in this file doesn't match VERSION ($ver). CI overrides it, but local builds will differ."
           done
 
           if [[ "$WANT_RELEASE" == "true" ]]; then
-            first=$(head -n1 CHANGELOG.md 2>/dev/null || true)
+            first=$(sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' CHANGELOG.md 2>/dev/null | head -n1 || true)
             if [[ "$first" != "# What's new in $ver" ]]; then
               echo "::error file=CHANGELOG.md::The first line must be # What's new in $ver (got: '$first')"; exit 1
             fi
@@ -184,6 +223,7 @@ jobs:
             echo "app=$ver"
             echo "num=$num"
             echo "tag=v$ver"
+            echo "status=$status"
             echo "arm64=$WANT_ARM64"
             echo "release=$WANT_RELEASE"
             echo "prerelease=$PRERELEASE"
@@ -196,15 +236,15 @@ jobs:
             echo ""
             echo "| | |"
             echo "|---|---|"
-            echo "| Version | \`$ver\` |"
+            echo "| Version | \`$ver\` (\`$num\`) |"
             echo "| Latest published | \`${latest:-none}\` |"
             echo "| Status | $status |"
             echo "| This run | $MODE |"
             echo "| ARM64 | $WANT_ARM64 |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Newest 64-bit Inno Setup, previews included (highest version wins; a final beats its own previews).
-      # Resolved once here so x64 and ARM64 always use the same one.
+      # Newest 64-bit Inno Setup, previews included (alpha < beta < rc < final).
+      # Resolved once here so x64 and ARM64 always use the same build.
       - name: Find the newest Inno Setup
         id: inno
         env:
@@ -214,21 +254,25 @@ jobs:
           url=$(gh api 'repos/jrsoftware/issrc/releases?per_page=30' --jq '
             [ .[] | select(.draft | not) | .assets[]
               | . as $a
-              | (.name | capture("^innosetup-(?<v>[0-9]+(\\.[0-9]+)+)(-[a-z]+-(?<p>[0-9]+))?-x64\\.exe$")) as $m
+              | (.name | capture("^innosetup-(?<v>[0-9]+(\\.[0-9]+)+)(-(?<s>[a-z]+)-(?<p>[0-9]+))?-x64\\.exe$")) as $m
               | { url: $a.browser_download_url,
                   key: [ ($m.v | split(".") | map(tonumber)),
-                         (if $m.p then 0 else 1 end),
+                         (if $m.s == "alpha" then 1 elif $m.s == "beta" then 2 elif $m.s == "rc" then 3 elif $m.s then 0 else 4 end),
                          (($m.p // "0") | tonumber) ] } ]
-            | sort_by(.key) | last | .url')
+            | sort_by(.key) | last | .url // empty')
           [[ "$url" == https://github.com/jrsoftware/issrc/* ]] || { echo "::error::Could not find an Inno Setup download"; exit 1; }
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "| Inno Setup | \`${url##*/}\` |" >> "$GITHUB_STEP_SUMMARY"
+          name=${url##*/}
+          {
+            echo "url=$url"
+            echo "name=$name"
+          } >> "$GITHUB_OUTPUT"
+          echo "| Inno Setup | \`$name\` |" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------------------------
   # Windows 10 (1809) or newer, 64-bit. ARM64 is best-effort: if it fails, x64 still releases.
   # ---------------------------------------------------------------------------------------------
   build:
-    name: Build ${{ matrix.arch }}
+    name: Build v${{ needs.version.outputs.app }} (${{ matrix.arch }})
     needs: version
     runs-on: windows-latest
     timeout-minutes: 30
@@ -241,6 +285,7 @@ jobs:
       APP_NUMBER: ${{ needs.version.outputs.num }}
       RELEASE: ${{ needs.version.outputs.release }}
       INNO_URL: ${{ needs.version.outputs.inno_url }}
+      INNO_NAME: ${{ needs.version.outputs.inno_name }}
     steps:
       - uses: actions/checkout@main
 
@@ -252,7 +297,7 @@ jobs:
         uses: actions/cache@main
         with:
           path: ~\.nuget\packages
-          key: nuget-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', '**/Directory.Build.props') }}
+          key: nuget-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', '**/Directory.Build.props', '**/packages.lock.json') }}
           restore-keys: nuget-${{ runner.os }}-${{ matrix.arch }}-
 
       - name: Publish app (self-contained, win-${{ matrix.arch }})
@@ -263,7 +308,7 @@ jobs:
           -p:PublishReadyToRun=${{ env.RELEASE }}
           --nologo -v:m -o publish
 
-      - name: Verify the published exe is really ${{ matrix.arch }}
+      - name: Verify published binary (${{ matrix.arch }})
         shell: pwsh
         run: |
           $exe = "publish\VLCUpdater.exe"
@@ -271,9 +316,15 @@ jobs:
           $fs = [IO.File]::OpenRead((Resolve-Path $exe))
           try {
             $buf = New-Object byte[] 4096
-            [void]$fs.Read($buf, 0, $buf.Length)
+            $read = $fs.Read($buf, 0, $buf.Length)
           } finally { $fs.Dispose() }
-          $pe      = [BitConverter]::ToInt32($buf, 0x3C)
+          if ($read -lt 0x40 -or $buf[0] -ne 0x4D -or $buf[1] -ne 0x5A) {
+            throw "$exe is not a valid PE executable"
+          }
+          $pe = [BitConverter]::ToInt32($buf, 0x3C)
+          if ($pe -lt 0 -or ($pe + 6) -gt $read) {
+            throw "$exe has an invalid PE header offset ($pe)"
+          }
           $machine = [BitConverter]::ToUInt16($buf, $pe + 4)
           $expected = if ("${{ matrix.arch }}" -eq "arm64") { 0xAA64 } else { 0x8664 }
           Write-Host ("PE machine type: 0x{0:X4} (expected 0x{1:X4})" -f $machine, $expected)
@@ -285,9 +336,9 @@ jobs:
         uses: actions/cache@main
         with:
           path: ${{ runner.temp }}\InnoSetup
-          key: inno-${{ needs.version.outputs.inno_url }}
+          key: inno-${{ runner.os }}-${{ env.INNO_NAME }}
 
-      - name: Download Inno Setup
+      - name: Download & verify Inno Setup
         if: steps.inno.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
@@ -317,7 +368,7 @@ jobs:
           if (-not (Test-Path $setup)) { throw "$setup was not produced" }
 
       # The ARM64 installer can't run on an x64 runner, so only x64 is exercised here.
-      - name: Smoke test installer (install, verify, uninstall)
+      - name: Smoke test installer (install, upgrade, uninstall)
         if: matrix.arch == 'x64' && env.RELEASE == 'true'
         shell: pwsh
         run: |
@@ -335,14 +386,18 @@ jobs:
           # Reinstall over the top must succeed too (this is what an update does).
           $p = Start-Process $setup -ArgumentList $silent -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Re-install exited with $($p.ExitCode)" }
+          $installed = (Get-ItemProperty $key).DisplayVersion
+          if ($installed -ne $env:APP_NUMBER) { throw "Registry after re-install says $installed, expected $env:APP_NUMBER" }
 
           $unins = Join-Path $appDir "unins000.exe"
           if (-not (Test-Path $unins)) { throw "Uninstaller missing" }
-          Start-Process $unins -ArgumentList $silent -Wait | Out-Null
+          $p = Start-Process $unins -ArgumentList $silent -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstaller exited with $($p.ExitCode)" }
+
           $deadline = (Get-Date).AddSeconds(90)
           while ((Test-Path $appDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
-          if (Test-Path $appDir)  { throw "Uninstall left $appDir behind" }
-          if (Test-Path $key)     { throw "Uninstall left its registry key behind" }
+          if (Test-Path $appDir) { throw "Uninstall left $appDir behind" }
+          if (Test-Path $key)    { throw "Uninstall left its registry key behind" }
 
       # Pull requests only need to prove it builds, so they skip packaging and uploads.
       - name: Package portable zip (${{ matrix.arch }})
@@ -379,21 +434,31 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
         shell: pwsh
         run: |
           $setup = "dist\VLCUpdater-Setup-$env:APP_VERSION-${{ matrix.arch }}.exe"
-          if (Test-Path $setup) {
-            $f = Get-Item $setup
-            "- :white_check_mark: **${{ matrix.arch }}** ``$($f.Name)`` ($([math]::Round($f.Length / 1MB, 1)) MB)" >> $env:GITHUB_STEP_SUMMARY
+          $zip   = "dist\VLCUpdater-Portable-$env:APP_VERSION-${{ matrix.arch }}.zip"
+          $label = if ("${{ matrix.experimental }}" -eq "true") { "${{ matrix.arch }} (best-effort)" } else { "${{ matrix.arch }}" }
+
+          if ($env:JOB_STATUS -eq "success" -and (Test-Path $setup)) {
+            $s = Get-Item $setup
+            $line = "- :white_check_mark: **$label** ``$($s.Name)`` ($([math]::Round($s.Length / 1MB, 1)) MB)"
+            if (Test-Path $zip) {
+              $z = Get-Item $zip
+              $line += " · ``$($z.Name)`` ($([math]::Round($z.Length / 1MB, 1)) MB)"
+            }
+            $line >> $env:GITHUB_STEP_SUMMARY
           } else {
-            "- :x: **${{ matrix.arch }}** build failed" >> $env:GITHUB_STEP_SUMMARY
+            "- :x: **$label** build failed ($env:JOB_STATUS)" >> $env:GITHUB_STEP_SUMMARY
           }
 
   # ---------------------------------------------------------------------------------------------
   # Runs once, after the installers exist, so the self-updater never sees a half-uploaded release.
   # ---------------------------------------------------------------------------------------------
   release:
-    name: Publish release
+    name: Publish v${{ needs.version.outputs.app }}
     needs: [version, build]
     if: ${{ needs.version.outputs.release == 'true' }}
     runs-on: ubuntu-latest
@@ -404,7 +469,10 @@ jobs:
     env:
       APP_VERSION: ${{ needs.version.outputs.app }}
       TAG: ${{ needs.version.outputs.tag }}
+      STATUS: ${{ needs.version.outputs.status }}
       WANT_ARM64: ${{ needs.version.outputs.arm64 }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+      DRAFT: ${{ needs.version.outputs.draft }}
       # RELEASE_TOKEN (PAT with Contents: read/write) is the fallback when the built-in token is read-only.
       GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
       GH_REPO: ${{ github.repository }}
@@ -414,13 +482,16 @@ jobs:
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
 
+      # Always use the built-in token here so a Contents-only RELEASE_TOKEN doesn't fail with 403.
       - name: Collect installers
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p dl dist
           gh run download "${{ github.run_id }}" --pattern 'VLCUpdater-Setup-*' --pattern 'VLCUpdater-Portable-*' --dir dl
           find dl -type f \( -name '*.exe' -o -name '*.zip' \) -exec mv {} dist/ \;
-          ls -l dist
+          ls -lh dist
           [[ -f "dist/VLCUpdater-Setup-$APP_VERSION-x64.exe" ]] || { echo "::error::The x64 installer is missing, refusing to release"; exit 1; }
           if [[ ! -f "dist/VLCUpdater-Setup-$APP_VERSION-arm64.exe" && "$WANT_ARM64" == "true" ]]; then
             echo "::warning::ARM64 installer missing, releasing x64 only"
@@ -433,7 +504,7 @@ jobs:
           done > files.txt
 
       # The in-app self-updater refuses to install anything it can't verify against this file.
-      - name: Checksums
+      - name: Generate checksums
         run: |
           set -euo pipefail
           cd dist
@@ -477,13 +548,15 @@ jobs:
           row() { # file, button label, colour, description
             [[ -f "dist/$1" ]] || return 0
             size=$(awk -v b="$(stat -c %s "dist/$1")" 'BEGIN { printf "%.1f MB", b / 1048576 }')
-            echo "| [![$2](https://img.shields.io/badge/⬇_Download-${2// /_}-$3?style=for-the-badge)]($base/$1) | $4 | $size |"
+            echo "| [![$2](https://img.shields.io/badge/%E2%AC%87_Download-${2// /_}-$3?style=for-the-badge)]($base/$1) | $4 | $size |"
           }
 
           {
             # The app's "What's new" shows everything above the end marker, so only light touches here.
             sed -E \
-              -e "1s/^# /# 🎉 /" \
+              -e '1s/^\xEF\xBB\xBF//' \
+              -e 's/\r$//' \
+              -e '1s/^# /# 🎉 /' \
               -e 's/^(##+) (New|Added|Features?)\b/\1 ✨ \2/I' \
               -e 's/^(##+) (Fix|Fixes|Fixed|Bug fixes)\b/\1 🐛 \2/I' \
               -e 's/^(##+) (Improved|Improvements?|Changed|Changes|Faster|Performance)\b/\1 ⚡ \2/I' \
@@ -491,8 +564,13 @@ jobs:
               -e 's/^(##+) (Removed)\b/\1 🗑️ \2/I' \
               CHANGELOG.md
             echo ""
-            if [[ -n "$EXTRA_NOTES" ]]; then printf '> %s\n\n' "$EXTRA_NOTES"; fi
-            if [[ "$CLEAR" == "true" ]]; then printf '> **Heads up:** %s\n\n' "This update resets the app's saved settings and cached installers. VLC itself is not touched."; fi
+            if [[ -n "$EXTRA_NOTES" ]]; then
+              printf '%s\n' "$EXTRA_NOTES" | sed 's/^/> /'
+              echo ""
+            fi
+            if [[ "$CLEAR" == "true" ]]; then
+              printf '> **Heads up:** %s\n\n' "This update resets the app's saved settings and cached installers. VLC itself is not touched."
+            fi
             echo "<!-- end-changelog -->"
             echo ""
             echo "---"
@@ -535,23 +613,47 @@ jobs:
           } > notes.md
 
       - name: Publish GitHub Release
-        env:
-          PRERELEASE: ${{ needs.version.outputs.prerelease }}
-          DRAFT: ${{ needs.version.outputs.draft }}
         run: |
           set -euo pipefail
           mapfile -t files < <(sed 's|^|dist/|' files.txt)
           files+=(dist/SHA256SUMS.txt)
+
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber        # re-run of the same version
-            # Keep the existing notes, but refresh the checksum block and add any newly chosen tags.
+
+            # Keep the existing notes, refresh only the SHA-256 block, and append any newly chosen tags once.
             gh release view "$TAG" --json body --jq .body | tr -d '\r' > body.md
-            awk 'FNR==NR { sums = sums $0 "\n"; next }
-                 $0 == "```text" { print; printf "%s", sums; skip = 1; next }
-                 skip && $0 == "```" { skip = 0 }
-                 !skip' dist/SHA256SUMS.txt body.md > new.md
-            if grep -q '#' tags.txt; then { echo ""; cat tags.txt; } >> new.md; fi
-            gh release edit "$TAG" --notes-file new.md
+            awk '
+              FNR == NR { sums = (sums == "" ? $0 : sums "\n" $0); next }
+              /Verify your download \(SHA-256\)/ { in_sums = 1 }
+              in_sums && $0 == "```text" { print; print sums; skip = 1; next }
+              skip && $0 == "```" { skip = 0; in_sums = 0 }
+              !skip
+            ' dist/SHA256SUMS.txt body.md > new.md
+
+            if grep -q '#' tags.txt; then
+              existing_comments=$(awk '/<!--/{c=1} c{print} /-->/{c=0}' body.md || true)
+              missing=""
+              for t in $(grep -oE '#[a-z]+#' tags.txt); do
+                if ! printf '%s\n' "$existing_comments" | grep -qF -- "$t"; then
+                  missing+="$t "
+                fi
+              done
+              if [[ -n "$missing" ]]; then
+                printf '\n<!--\n%s\n-->\n' "${missing% }" >> new.md
+              fi
+            fi
+
+            edit_args=(--notes-file new.md)
+            if [[ "$DRAFT" == "false" ]]; then
+              edit_args+=(--draft=false)
+              if [[ "$PRERELEASE" == "true" ]]; then
+                edit_args+=(--prerelease)
+              else
+                edit_args+=(--prerelease=false --latest)
+              fi
+            fi
+            gh release edit "$TAG" "${edit_args[@]}"
           else
             args=(--target "$GITHUB_SHA" --title "VLC Updater v$APP_VERSION" --notes-file notes.md --generate-notes)
             [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease) || args+=(--latest)
@@ -574,16 +676,33 @@ jobs:
           while IFS= read -r line; do
             grep -qxF "$line" served.txt || { echo "::error::Release asset is missing or different: ${line##* }"; exit 1; }
           done < dist/SHA256SUMS.txt
+          grep -qE '  SHA256SUMS\.txt$' served.txt || { echo "::error::SHA256SUMS.txt is missing from the release"; exit 1; }
 
       - name: Summary
         run: |
+          set -euo pipefail
           url=$(gh release view "$TAG" --json url --jq .url)
+          if [[ "$DRAFT" == "true" && "$PRERELEASE" == "true" ]]; then
+            heading=":memo: Drafted pre-release $TAG"
+          elif [[ "$DRAFT" == "true" ]]; then
+            heading=":memo: Drafted $TAG"
+          elif [[ "$PRERELEASE" == "true" ]]; then
+            heading=":test_tube: Published pre-release $TAG"
+          else
+            heading=":rocket: Released $TAG"
+          fi
+          [[ "$STATUS" == "rerun" ]] && heading="$heading (updated)"
+
           {
-            echo "## :rocket: Released $TAG"
+            echo "## $heading"
             echo ""
             echo "$url"
             echo ""
             echo "| File | SHA-256 |"
             echo "|---|---|"
             while read -r sum name; do echo "| \`$name\` | \`$sum\` |"; done < dist/SHA256SUMS.txt
+            if [[ -s tags.txt ]]; then
+              echo ""
+              echo "**Release tags:** $(grep -oE '#[a-z]+#' tags.txt | paste -sd ' ' - | sed 's/\([^ ]*\)/`\1`/g')"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
