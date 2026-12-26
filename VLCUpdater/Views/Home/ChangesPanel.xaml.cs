@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using VLCUpdater.Services;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -114,11 +115,27 @@ public sealed partial class ChangesPanel : UserControl
             Style = (Style)Application.Current.Resources["VnuLabel"]
         });
 
-    private static UIElement AreaHeader(string area, int count) => new TextBlock
+    private static Brush Theme(string key) => (Brush)Application.Current.Resources[key];
+
+    /// <summary>A small rounded tag: the count beside an area name, and each commit's ID.</summary>
+    private static Border Pill(TextBlock text) => new()
     {
-        Text = Strings.AreaHeader(area, count),
-        Style = (Style)Application.Current.Resources["VnuSectionTitle"]
+        Child = text,
+        Padding = new Thickness(7, 1, 7, 2),
+        CornerRadius = (CornerRadius)Application.Current.Resources["VnuChipRadius"],
+        Background = Theme("CardBackgroundFillColorSecondaryBrush"),
+        VerticalAlignment = VerticalAlignment.Center
     };
+
+    private static UIElement AreaHeader(string area, int count)
+    {
+        // Strings.AreaHeader gives "Name · 7": show the name, with the count in a tag.
+        var name = Strings.AreaHeader(area, count).Split(Format.Dot)[0];
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 10, 0, 4) };
+        row.Children.Add(new TextBlock { Text = name, Style = (Style)Application.Current.Resources["VnuSectionTitle"], VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(Pill(new TextBlock { Text = count.ToString(), FontSize = 11, Opacity = 0.8 }));
+        return row;
+    }
 
     private static UIElement CommitRow(CommitInfo c)
     {
@@ -141,11 +158,24 @@ public sealed partial class ChangesPanel : UserControl
             ? new HyperlinkButton { Padding = new Thickness(0), NavigateUri = uri, Content = title, HorizontalAlignment = HorizontalAlignment.Left }
             : title;
 
-        var meta = Format.Join(c.ShortId, c.Author, c.Date?.ToString("MMM d, HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        meta.Children.Add(Pill(new TextBlock { Text = c.ShortId, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 11, Opacity = 0.75 }));
+        meta.Children.Add(new TextBlock
+        {
+            Text = Format.Join(c.Author, c.Date?.ToString("MMM d, h:mm tt", System.Globalization.CultureInfo.InvariantCulture)),
+            Style = (Style)Application.Current.Resources["VnuLabel"],
+            VerticalAlignment = VerticalAlignment.Center
+        });
 
-        var row = new StackPanel { Spacing = 0 };
-        row.Children.Add(head);
-        row.Children.Add(new TextBlock { Text = meta, Style = (Style)Application.Current.Resources["VnuLabel"] });
+        var content = new StackPanel { Spacing = 3 };
+        content.Children.Add(head);
+        content.Children.Add(meta);
+
+        // A transparent background makes the whole row respond to the pointer, not only the text.
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var row = new Border { Child = content, Padding = new Thickness(10, 7, 10, 8), CornerRadius = new CornerRadius(8), Background = clear };
+        row.PointerEntered += (_, _) => row.Background = Theme("SubtleFillColorSecondaryBrush");
+        row.PointerExited += (_, _) => row.Background = clear;
         row.ContextFlyout = menu; // right-click a commit to copy its ID, title or link
         return row;
     }

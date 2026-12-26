@@ -60,3 +60,16 @@ footer { margin-top:72px; padding:28px 0 44px; border-top:1px solid var(--line);
   section[id] { padding:20px }
 }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } * { transition:none!important } }
+
+/* polish */
+::selection { background:#f804 }
+.hero h1 { background:linear-gradient(180deg,#fff 40%,#b9c9ba); -webkit-background-clip:text; background-clip:text; color:transparent; padding-bottom:.08em; margin-bottom:16px }
+.button { box-shadow:0 8px 24px #ff880030 }
+.button:hover { transform:translateY(-1px); box-shadow:0 12px 30px #ff880045 }
+.picks { align-items:center; gap:8px; margin:0 0 14px }
+.picks a { padding:5px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); color:var(--text); text-decoration:none; transition:.15s }
+.picks a:hover { border-color:var(--accent); text-decoration:none }
+.features li, details { transition:border-color .2s, background-color .2s }
+.features li:hover { border-color:#3a5a3d; background:#111511 }
+summary:hover { color:var(--sage) }
+footer { text-align:center }

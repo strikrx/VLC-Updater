@@ -26,7 +26,7 @@ public static class Strings
     public const string CheckingVlc = "Checking for VLC updates\u2026";
     public static string ChannelDetail(VlcArch a) => $"{a.Label()} nightly channel";
     public const string FirstRun = "You're all set";
-    public const string FirstRunDetail = "Noted: your VLC is recorded as the latest nightly.";
+    public const string FirstRunDetail = "Your VLC is recorded as the latest nightly.";
     public const string FirstRunQuestion = "Is this the latest nightly?";
     public static string FirstRunQuestionBody(string folder, VlcArch a) =>
         $"This is the first time the Updater has seen your VLC, so it doesn't know which nightly you have. " +
@@ -40,7 +40,7 @@ public static class Strings
     public static string DateMatch(string folder) => $"Matches nightly {folder}.";
     public const string WasPrefix = "was ";
     public const string RebuildingCache = "Rebuilding the VLC plugin cache\u2026";
-    public const string CacheRebuilt = "Plugin cache rebuilt";
+    public const string CacheRebuilt = "VLC plugin cache rebuilt";
     public const string NoCacheGen = "vlc-cache-gen.exe wasn't found in Program Files\\VideoLAN\\VLC.";
     public static string CacheGenFailed(int code) => $"vlc-cache-gen exited with code {code}.";
     public const string CloseOtherFirst = "VLC Updater is already open. Close it first, then run it as administrator again.";
@@ -61,8 +61,10 @@ public static class Strings
     public const string ClosingVlc = "Closing VLC\u2026";
     public const string Installing = "Installing\u2026";
     public const string Retrying = "Retrying the install\u2026";
-    public static string RetryDetail(int code) => $"The installer exited with code {code}. Trying once more.";
-    public static string InstallFailed(int code) => $"The VLC installer exited with code {code}.";
+    public static string RetryDetail(int code) =>
+        $"The installer stopped with error {code}. Trying one more time.";
+    public static string InstallFailed(int code) =>
+        $"VLC wasn't updated: its installer stopped with error {code}. Close VLC and try Update now again.";
 
     // ---- undo last update ----
     public static string UndoTitle(string back) => $"Go back to {back}?";
@@ -71,9 +73,9 @@ public static class Strings
         (offline ? "The installer is saved on this PC, so it works offline. " : "The installer isn't saved on this PC, so it is downloaded again. ") +
         $"Your VLC settings are kept. {from} is skipped so it isn't installed again right away; a newer nightly, if there is one, is still installed as usual.";
     public const string UndoConfirm = "Go back";
-    public const string UndoDone = "Went back";
+    public const string UndoDone = "Previous build restored";
     public static string UndoDoneDetail(string back, string undone) =>
-        $"VLC is on {back} again. {undone} won't be installed again; the next newer nightly will be.";
+        $"VLC is back on {back}. {undone} will be skipped until a newer nightly is out.";
 
     // ---- broken-build protection ----
     public const string TestingBuild = "Making sure VLC starts\u2026";
@@ -82,26 +84,26 @@ public static class Strings
     public const string RolledBackTitle = "Went back to the last working build";
     public static string RolledBack(string bad, string back) =>
         $"{bad} didn't start, so VLC is on {back} again. {bad} is skipped.";
-    public const string RollbackFailedTitle = "Couldn't go back";
+    public const string RollbackFailedTitle = "Couldn't restore the previous build";
     public static string RollbackFailed(string bad, string back, string why) =>
         $"{bad} didn't start and {back} couldn't be reinstalled: {why} Press Update now to try again.";
 
     // ---- results ----
-    public const string Updated = "Updated successfully";
+    public const string Updated = "VLC updated";
     public static string UpdatedDetail(string folder, VlcArch a, string note) =>
-        $"VLC is now on {folder} ({a.Label()}). Your settings were kept.{note}";
+        $"You now have nightly {folder} ({a.Label()}), and your settings were kept.{note}";
     public static string ArchNote(VlcArch actual, VlcArch wanted) =>
         $" (Heads up: the installed vlc.exe is {actual.Label()}, not {wanted.Label()}.)";
-    public const string NoVlcAfter = "The installer finished, but vlc.exe wasn't found afterwards.";
-    public const string NoExeForBuild = "That build has no .exe installer, and nothing is cached for it.";
-    public const string CancelledTitle = "Cancelled";
-    public const string CancelledDetail = "Nothing was installed. A partly downloaded file is kept and will resume next time.";
+    public const string NoVlcAfter = "The installer finished, but VLC couldn't be found. Run the update again to repair it.";
+    public const string NoExeForBuild = "That build has no Windows installer and there's no saved copy. Pick another build.";
+    public const string CancelledTitle = "Update stopped";
+    public const string CancelledDetail = "Nothing was installed. A partial download is kept and picks up where it left off.";
     public const string LeftAsIs = "VLC was left as it is.";
-    public const string UpdateCancelled = "Update cancelled";
-    public const string UacDeclined = "The UAC prompt was declined.";
-    public const string Timeout = "The server took too long";
-    public const string TimeoutDetail = "Check your connection and press Check again.";
-    public const string WentWrong = "Something went wrong";
+    public const string UpdateCancelled = "VLC wasn't updated";
+    public const string UacDeclined = "Windows permission wasn't given. Press Update now and choose Yes to install.";
+    public const string Timeout = "The server didn't respond in time";
+    public const string TimeoutDetail = "Check your internet connection, then press Check again.";
+    public const string WentWrong = "Couldn't finish that";
 
     // ---- closing VLC and installing ----
     public const string ClosingVlcDetail = "Force closing it so the update can install.";
@@ -111,9 +113,10 @@ public static class Strings
     public const string ReadyTitle = "Installer ready";
     public static string ReadyDetail(string folder, string? copy) =>
         $"{folder} is downloaded and verified. Launch it when you're ready." + (copy is null ? "" : $" Saved to {copy}");
-    public static string CopyFailed(string why) => $"Couldn't save a copy: {why}";
+    public static string CopyFailed(string why) =>
+        $"The extra installer copy wasn't saved: {why}";
     public const string WizardClosedTitle = "Installer closed";
-    public const string WizardClosed = "VLC was not updated. Press Update now to try again.";
+    public const string WizardClosed = "VLC wasn't updated. Press Update now when you want to run the installer again.";
     public static string InstallerStuck(int minutes) =>
         $"VLC's installer hasn't finished after {minutes} minutes. Restart the PC, then press Update now.";
 
@@ -181,7 +184,8 @@ public static class Strings
     public const string ChangesLoading = "Loading commits\u2026";
     public const string ChangesApprox = "Matched by build time, so it may include a few extra commits or miss one at the edges.";
     public const string ChangesEmpty = "No commits found for this range.";
-    public static string ChangesFailed(string why) => $"Couldn't load the commits: {why}";
+    public static string ChangesFailed(string why) =>
+        $"Couldn't load the commit list. {why}";
     public static string CommitCount(int n) => $"{n} commit{(n == 1 ? "" : "s")}";
     public static string CommitsMatching(int shown, int loaded) => $"{shown} of {loaded} commits";
     public const string ChangesNoMatch = "No commits match your filter.";
@@ -193,7 +197,8 @@ public static class Strings
     public const string BehindCaption = "commits behind";
     public const string BehindNone = "you're current";
     public const string BothUpToDate = "VLC and yt-dlp are up to date";
-    public static string NextNightly(DateTime at) => $"next nightly around {at:ddd HH:mm}";
+    public static string NextNightly(DateTime at) =>
+        "next nightly around " + at.ToString("ddd h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
     public const string OtherArea = "Other";
     /// <summary>Heading of an area group on the Changes tab, e.g. "Qt · 12".</summary>
     public static string AreaHeader(string area, int n) =>

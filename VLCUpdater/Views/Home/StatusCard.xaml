@@ -25,11 +25,14 @@
             </Grid.RowDefinitions>
 
             <!-- Icon inside a soft halo: two layers of the same tint. -->
-            <Border x:Name="IconHalo" Width="64" Height="64" CornerRadius="32" VerticalAlignment="Center"
+            <!-- UseLayoutRounding off: at 125% or 150% scaling, rounding nudges the inner circle and glyph off center. -->
+            <Border x:Name="IconHalo" Width="64" Height="64" CornerRadius="32" VerticalAlignment="Center" UseLayoutRounding="False"
                     Background="{StaticResource VnuPhaseWorkingTintBrush}">
                 <Border x:Name="IconBadge" Width="48" Height="48" CornerRadius="24"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
                         Background="{StaticResource VnuPhaseWorkingTintBrush}">
                     <FontIcon x:Name="StatusIcon" Glyph="&#xE895;" FontSize="24"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
                               Foreground="{StaticResource VnuPhaseWorkingBrush}" />
                 </Border>
             </Border>

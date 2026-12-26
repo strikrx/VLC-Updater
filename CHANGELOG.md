@@ -5,6 +5,8 @@
 - Keep a copy of each installer in Downloads or any folder.
 
 ## Improved
+- Clearer success and error messages, and the next nightly is shown in 12-hour time.
+- A tidier status card and commit list.
 - The help window has a matching black title bar and a slim dark scrollbar.
 
 ## Fixed
