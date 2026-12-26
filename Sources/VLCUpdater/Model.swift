@@ -2,11 +2,12 @@ import SwiftUI
 import AppKit
 import CryptoKit
 
-#if arch(arm64)
-let cpu = "arm64"
-#else
-let cpu = "x86_64"
-#endif
+/// The Mac's real chip, so an Intel build running under Rosetta still fetches Apple Silicon VLC.
+let cpu: String = {
+    var flag: Int32 = 0
+    var size = MemoryLayout<Int32>.size
+    return sysctlbyname("hw.optional.arm64", &flag, &size, nil, 0) == 0 && flag == 1 ? "arm64" : "x86_64"
+}()
 let channel = URL(string: "https://artifacts.videolan.org/vlc/nightly-macos-\(cpu)/")!
 let vlcApp = URL(fileURLWithPath: "/Applications/VLC.app")
 
@@ -59,6 +60,7 @@ struct Failure: LocalizedError {
 
     var latest: String? { builds.first }
     var pending: Bool { latest != nil && latest! > (installed ?? "") && latest != skipped }
+    var vlcRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: "org.videolan.vlc").isEmpty }
     private func save(_ value: Any?, _ key: String) { UserDefaults.standard.set(value, forKey: key) }
 
     private func set(_ t: String, _ d: String, _ p: Phase) { (title, detail, phase, progress) = (t, d, p, nil) }
@@ -103,7 +105,10 @@ struct Failure: LocalizedError {
             if !pending {
                 if newest == skipped { set("Build skipped", "\(newest) was skipped.", .good) }
                 else { set("VLC is up to date", "You're on the newest nightly.", .good) }
-            } else if auto {
+            } else if auto && vlcRunning {
+                set("Update ready", "VLC is open. Quit it, or press Update now.", .warn)
+            } else if auto && (installed != nil || !FileManager.default.fileExists(atPath: vlcApp.path)) {
+                // A VLC this app didn't install is only replaced when you ask.
                 try await install(newest)
             } else {
                 set("Update available", "\(installed ?? "Unknown") → \(newest)", .warn)
@@ -139,6 +144,7 @@ struct Failure: LocalizedError {
         else { throw Failure("SHA-512 mismatch. Nothing was installed.") }
 
         set("Installing…", folder, .working)
+        try await quitVLC()
         try await Task.detached { try Installer.install(dmg: file) }.value
 
         if installed != folder { previous = installed }
@@ -147,6 +153,16 @@ struct Failure: LocalizedError {
         history = Array((["\(Date().formatted(date: .abbreviated, time: .shortened))  ·  \(folder)"] + history).prefix(20))
         set("VLC updated", "You now have nightly \(folder). Your settings were kept.", .good)
         if launch { openVLC() }
+    }
+
+    /// Asks VLC to quit, and forces it only if it hasn't after five seconds.
+    private func quitVLC() async throws {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "org.videolan.vlc")
+        running.forEach { _ = $0.terminate() }
+        for _ in 0..<20 where running.contains(where: { !$0.isTerminated }) {
+            try await Task.sleep(nanoseconds: 250_000_000)
+        }
+        running.filter { !$0.isTerminated }.forEach { _ = $0.forceTerminate() }
     }
 
     func undo() async {
@@ -179,18 +195,25 @@ struct Failure: LocalizedError {
         }
     }
 
-    /// Looks for a newer Mac build on the latest GitHub release. It only offers the page; nothing self-installs.
+    /// Looks for a newer Mac build on the newest GitHub release that has one. It only offers the page; nothing self-installs.
     private func checkSelf() async {
-        struct Release: Decodable { let html_url: URL; let assets: [Asset] }
+        struct Release: Decodable { let html_url: URL; let draft: Bool; let prerelease: Bool; let assets: [Asset] }
         struct Asset: Decodable { let name: String }
-        guard let url = URL(string: "https://api.github.com/repos/strikrx/VLC-Updater/releases/latest"),
-              let data = try? await get(url), let release = try? JSONDecoder().decode(Release.self, from: data),
-              let mine = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else { return }
-        let versions = release.assets.compactMap { asset -> String? in
-            let parts = asset.name.split(separator: "-")
-            return asset.name.hasPrefix("VLCUpdater-macOS-") && asset.name.hasSuffix("-\(cpu).dmg") ? String(parts[2]) : nil
+        guard let mine = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else { return }
+        for page in 1...5 {
+            guard let url = URL(string: "https://api.github.com/repos/strikrx/VLC-Updater/releases?per_page=100&page=\(page)"),
+                  let data = try? await get(url), let releases = try? JSONDecoder().decode([Release].self, from: data),
+                  !releases.isEmpty else { return }
+            for release in releases where !release.draft && !release.prerelease {
+                let versions = release.assets.compactMap { asset -> String? in
+                    let parts = asset.name.split(separator: "-")
+                    return parts.count == 4 && asset.name.hasPrefix("VLCUpdater-macOS-") && asset.name.hasSuffix("-\(cpu).dmg") ? String(parts[2]) : nil
+                }
+                guard !versions.isEmpty else { continue }
+                newApp = versions.contains { $0.compare(mine, options: .numeric) == .orderedDescending } ? release.html_url : nil
+                return
+            }
         }
-        newApp = versions.contains { $0.compare(mine, options: .numeric) == .orderedDescending } ? release.html_url : nil
     }
 }
 
@@ -224,11 +247,18 @@ enum Installer {
         let staged = URL(fileURLWithPath: "/Applications/.VLC-new.app")
         try? fm.removeItem(at: staged)
         defer { try? fm.removeItem(at: staged) }
-        guard try sh("/usr/bin/ditto", [mount.appendingPathComponent("VLC.app").path, staged.path]) == 0
+        // Don't rely on the bundle keeping its name in future builds.
+        let apps = try fm.contentsOfDirectory(at: mount, includingPropertiesForKeys: nil).filter { $0.pathExtension == "app" }
+        guard let source = apps.first(where: { $0.lastPathComponent == "VLC.app" }) ?? apps.first
+        else { throw Failure("No app was found in the disk image.") }
+        guard try sh("/usr/bin/ditto", [source.path, staged.path]) == 0
         else { throw Failure("Couldn't copy VLC to Applications. An administrator account is needed.") }
 
-        try sh("/usr/bin/pkill", ["-9", "-x", "VLC"])
-        if fm.fileExists(atPath: vlcApp.path) { _ = try fm.replaceItemAt(vlcApp, withItemAt: staged) }
-        else { try fm.moveItem(at: staged, to: vlcApp) }
+        do {
+            if fm.fileExists(atPath: vlcApp.path) { _ = try fm.replaceItemAt(vlcApp, withItemAt: staged) }
+            else { try fm.moveItem(at: staged, to: vlcApp) }
+        } catch {
+            throw Failure("macOS blocked replacing VLC. Allow VLC Updater in System Settings, Privacy & Security, App Management, then try again.")
+        }
     }
 }

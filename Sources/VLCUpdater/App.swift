@@ -20,7 +20,43 @@ struct VLCUpdaterApp: App {
                 }
         }
         .defaultSize(width: 920, height: 760)
+        .commands {
+            CommandMenu("VLC") {
+                Button("Check for Updates") { Task { await model.check() } }.keyboardShortcut("r").disabled(model.busy)
+                Button("Launch VLC") { model.openVLC() }.keyboardShortcut("l")
+            }
+        }
+        MenuBarExtra("VLC Updater", systemImage: "arrow.triangle.2.circlepath") {
+            MenuItems().environmentObject(model)
+        }
     }
+}
+
+struct MenuItems: View {
+    @EnvironmentObject var model: Model
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Text(model.title)
+        if let build = model.installed { Text("Installed: \(pretty(build))") }
+        Divider()
+        Button("Check for Updates") { Task { await model.check() } }.disabled(model.busy)
+        Button("Launch VLC") { model.openVLC() }
+        Button("Open VLC Updater") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+        Divider()
+        Button("Quit") { NSApp.terminate(nil) }.disabled(model.busy)
+    }
+}
+
+/// "20261225-0431" becomes "25 Dec 2026, 04:31 build" in the user's own format.
+func pretty(_ folder: String) -> String {
+    let input = DateFormatter()
+    input.locale = Locale(identifier: "en_US_POSIX")
+    input.timeZone = TimeZone(identifier: "UTC")
+    input.dateFormat = "yyyyMMdd-HHmm"
+    guard let date = input.date(from: folder) else { return folder }
+    var style = Date.FormatStyle(date: .abbreviated, time: .shortened)
+    style.timeZone = input.timeZone
+    return date.formatted(style)
 }
 
 extension View {
@@ -34,12 +70,18 @@ extension View {
 struct Shell: View {
     @EnvironmentObject var model: Model
     @State private var page: String? = "Home"
-    private let pages = [("Home", "house"), ("Builds", "square.stack"), ("Settings", "gearshape")]
+    private let pages = [("Home", "house"), ("Builds", "square.stack"), ("Settings", "gearshape"), ("About", "info.circle")]
 
     var body: some View {
         NavigationSplitView {
             List(pages, id: \.0, selection: $page) { Label($0.0, systemImage: $0.1) }
-                .navigationSplitViewColumnWidth(180)
+                .navigationSplitViewColumnWidth(190)
+                .safeAreaInset(edge: .top) {
+                    VStack(spacing: 6) {
+                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
+                        Text("VLC Updater").font(.headline)
+                    }.padding(.vertical, 12)
+                }
         } detail: {
             VStack(spacing: 12) {
                 if let url = model.newApp {
@@ -49,6 +91,7 @@ struct Shell: View {
                 switch page {
                 case "Builds": Builds()
                 case "Settings": Settings()
+                case "About": About()
                 default: Home()
                 }
                 ActionBar()
@@ -73,7 +116,7 @@ struct StatusCard: View {
                 Spacer()
             }
             if model.busy {
-                if let p = model.progress { ProgressView(value: p) } else { ProgressView().progressViewStyle(.linear) }
+                if let p = model.progress { ProgressView(value: min(p, 1)) { Text("\(Int(p * 100))%").font(.caption.monospacedDigit()) } } else { ProgressView().progressViewStyle(.linear) }
             }
         }
         .card(16)
@@ -102,13 +145,16 @@ struct Home: View {
         let shown = model.commits.filter { filter.isEmpty || "\($0.title) \($0.author_name)".localizedCaseInsensitiveContains(filter) }
         let groups = Dictionary(grouping: shown, by: \.area).sorted { $0.value.count > $1.value.count }
         HStack(spacing: 12) {
-            Tile(label: "INSTALLED", value: model.installed ?? "—", icon: "checkmark")
-            Tile(label: "LATEST NIGHTLY", value: model.latest ?? "—", icon: "arrow.down.to.line")
+            Tile(label: "INSTALLED", value: model.installed.map(pretty) ?? "—", icon: "checkmark")
+            Tile(label: "LATEST NIGHTLY", value: model.latest.map(pretty) ?? "—", icon: "arrow.down.to.line")
             Tile(label: "BEHIND", value: model.pending ? "\(model.commits.count)" : "0", icon: "clock.arrow.circlepath")
         }
         VStack(alignment: .leading, spacing: 8) {
             Text(model.pending ? "Commits since your build" : "What changed in your last update").bold()
             TextField("Filter by text or author…", text: $filter).textFieldStyle(.roundedBorder)
+            if shown.isEmpty {
+                Text(filter.isEmpty ? "No changes to list yet." : "Nothing matches that filter.").foregroundStyle(.secondary)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     ForEach(groups, id: \.key) { group in
@@ -131,7 +177,11 @@ struct Builds: View {
                 VStack {
                     ForEach(model.builds, id: \.self) { build in
                         HStack {
-                            Text(build).monospacedDigit()
+                            VStack(alignment: .leading) {
+                                Text(pretty(build))
+                                Text(build).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            if build == model.installed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Phase.good.color) }
                             Spacer()
                             Button(build == model.installed ? "Reinstall" : "Install") { Task { await model.choose(build) } }
                                 .disabled(model.busy)
@@ -188,6 +238,22 @@ struct Settings: View {
             Link("Docs", destination: URL(string: "https://vlc.devs.surf/docs#macos")!)
             Link("GitHub", destination: URL(string: "https://github.com/strikrx/VLC-Updater")!)
         }.formStyle(.grouped).scrollContentBackground(.hidden)
+    }
+}
+
+struct About: View {
+    private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 128, height: 128)
+            Text("VLC Updater \(version)").font(.title2.bold())
+            Text("The final macOS release. It is not supported: no security updates are planned. A 27.11 may be issued only if a VLC change breaks the app.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
+            Text("This app has not been tested.").foregroundStyle(Phase.warn.color)
+            Link("Website", destination: URL(string: "https://vlc.devs.surf/docs#macos")!)
+            Text("Not affiliated with VLC or VideoLAN.").font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
