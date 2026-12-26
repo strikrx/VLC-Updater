@@ -75,6 +75,7 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 | Change the first-run "Is this the latest?" question | `Window/MainWindow.Setup.cs`, `Window/MainWindow.Check.cs`; date help in `Views/Dialogs/BuildDateDialog.xaml(.cs)`, `Config/BuildDate.cs` |
 | Change the red/green changed digits            | `Window/MainWindow.Chrome.cs`, `Config/Format.cs`, `Views/Home/BuildTiles.xaml.cs` |
 | Change administrator-only tools                | `Services/Vlc/AdminTools.cs`, `Services/App/Platform.cs`, `Views/Settings/AdminCard.xaml(.cs)`, `Window/MainWindow.Install.cs` |
+| Change the website / docs / FAQ (only when asked) | `site/` (Vercel, `vlc.devs.surf`); app side: `AppConfig.SiteUrl`, `Views/Dialogs/SiteWindow.cs` |
 | Show a dialog                                  | always through `ShowDialogAsync` (`Window/MainWindow.Chrome.cs`) |
 | Change notification buttons / launch links    | `Services/Background/BackgroundRun.cs` (buttons), `Services/Background/LaunchIntent.cs` (links), `App.xaml.cs`, `Window/MainWindow.xaml.cs` |
 | Change the Changes filter                     | `Services/Updates/ChangelogService.cs` (rules), `Views/Home/ChangesPanel.xaml(.cs)` |
@@ -87,6 +88,8 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 ## 3. Structure (guidelines, keep it cheap for the next agent)
 * **Folders:** `Views/` is split by page (`Home`, `Builds`, `Settings`, `YtDlp`, `Dialogs`), namespaces stay `VLCUpdater.Views`. `MainWindow` lives in `Window/`. The installer and its images are in `installer/`.
 * **(keep) Fewer than 100 files** in the repository. Add to an existing file before creating a small one.
+* **(keep) `site/` stays out of uploads.** When handing over or uploading the repository's files, leave out the whole `/site` folder:
+  it counts toward the 100-file upload limit even when unchanged. Include it only when the task asked to update the site. The site is not updated often.
 * **Small files.** Under ~150 lines is nice; consider splitting past ~250 (partial class for `MainWindow`, new `UserControl` for UI). One topic per file.
 * **Views stay simple.** A view exposes a few public methods/events (`Set…`, `Show…`, `…Clicked`) and doesn't reach into another view's controls. `MainWindow` connects views.
 * **Keep logic out of XAML code-behind.** Network, files, registry and processes belong in `Services/`.

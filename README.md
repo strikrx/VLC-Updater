@@ -9,7 +9,7 @@
 [![Architecture](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-444?style=flat-square)](#install)
 [![Stack](https://img.shields.io/badge/.NET-11%20%7C%20WinUI%203-512BD4?style=flat-square&logo=dotnet)](#stack)
 
-[Install](#install) · [Features](#features) · [yt-dlp](#yt-dlp-tab) · [Self-update](#self-update) · [Background checks](#background-checks) · [Portable](#portable-mode) · [For developers](#for-developers)
+[Website](https://vlc.devs.surf/home) · [Docs](https://vlc.devs.surf/docs) · [Install](#install) · [Features](#features) · [yt-dlp](#yt-dlp-tab) · [Self-update](#self-update) · [Background checks](#background-checks) · [Portable](#portable-mode) · [For developers](#for-developers)
 
 </div>
 

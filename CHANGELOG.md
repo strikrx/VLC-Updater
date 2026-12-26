@@ -1,6 +1,7 @@
 # What's new in 27.8
 
 ## New
+- Website, Docs and FAQ links in Settings, shown inside the app.
 - Small follow-up releases can now be numbered as revisions, such as 27.8-r1.
 
 ## Improved

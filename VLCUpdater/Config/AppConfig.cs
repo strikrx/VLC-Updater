@@ -13,6 +13,7 @@ public static class AppConfig
     public const string AppName = "VLC Updater";
     public const string Repo = "strikrx/VLC-Updater";
     public const string RepoUrl = "https://github.com/" + Repo;
+    public const string SiteUrl = "https://vlc.devs.surf"; // the site/ folder, hosted on Vercel
 
     // ---- window (in DIPs; shrunk automatically on small screens) ----
     public const int WindowWidth = 920;

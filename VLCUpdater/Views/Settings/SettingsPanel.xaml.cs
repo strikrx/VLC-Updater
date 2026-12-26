@@ -381,4 +381,6 @@ public sealed partial class SettingsPanel : UserControl
         BgIntervalPicker.IsEnabled = usable && !busy;
         BgNowLink.IsEnabled = usable && !busy && _state.BackgroundCheck;
     }
+
+    private void SiteLink_Click(object sender, RoutedEventArgs e) => SiteWindow.Open((string)((FrameworkElement)sender).Tag);
 }

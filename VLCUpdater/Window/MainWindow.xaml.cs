@@ -141,6 +141,7 @@ public sealed partial class MainWindow : Window
 
         Closed += (_, _) =>
         {
+            SiteWindow.CloseOpen();
             SaveWindow();
             _closed = true;
             _autoCheckTimer.Stop();
