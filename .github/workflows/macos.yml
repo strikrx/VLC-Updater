@@ -1,0 +1,81 @@
+name: macOS
+
+# Lives on main, builds the code on the "macos" branch, and adds the .dmg files to a Windows release.
+# Runs by itself after "Build & Release". Run it by hand to ship a Mac-only fix.
+on:
+  workflow_run:
+    workflows: ["Build & Release"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to attach to, e.g. v27.10 (blank = latest)"
+        type: string
+      replace:
+        description: "Replace Mac files already on that release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency: macos-release
+
+env:
+  GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@main
+        with:
+          ref: macos
+
+      - name: Pick the release
+        id: pick
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          set -euo pipefail
+          tag="$INPUT_TAG"
+          if [[ -n "$SHA" ]]; then
+            tag="v$(gh api "repos/$GH_REPO/contents/VERSION?ref=$SHA" -H 'Accept: application/vnd.github.raw' | tr -d '[:space:]')"
+          elif [[ -z "$tag" ]]; then
+            tag=$(gh release view --json tagName --jq .tagName)
+          fi
+          ver=$(tr -d '[:space:]' < VERSION)
+          go=true
+          if ! assets=$(gh release view "$tag" --json assets --jq '.assets[].name'); then
+            echo "No release $tag (a test build?). Nothing to do."; go=false
+          elif [[ "$REPLACE" != "true" ]] && grep -q "^VLCUpdater-macOS-$ver-arm64.dmg$" <<< "$assets" \
+              && grep -q "^VLCUpdater-macOS-$ver-x86_64.dmg$" <<< "$assets"; then
+            echo "$tag already has macOS $ver."; go=false
+          fi
+          { echo "tag=$tag"; echo "go=$go"; } >> "$GITHUB_OUTPUT"
+
+      - name: Build both Macs
+        if: steps.pick.outputs.go == 'true'
+        run: |
+          ./package.sh arm64
+          ./package.sh x86_64
+          cd dist && shasum -a 256 *.dmg > SHA256SUMS-macOS.txt
+
+      - name: Attach to the release
+        if: steps.pick.outputs.go == 'true'
+        env:
+          TAG: ${{ steps.pick.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" dist/*.dmg dist/SHA256SUMS-macOS.txt --clobber
+          gh release view "$TAG" --json body --jq .body | tr -d '\r' > body.md
+          if ! grep -q '<!-- macos -->' body.md; then
+            printf '\n<!-- macos -->\n## macOS %s\nPick **arm64** for M1 or newer (untested) or **x86_64** for Intel. macOS 13+.\nThe app is not notarized: after the first blocked launch, open System Settings > Privacy & Security and choose Open Anyway.\n' "$(cat VERSION)" >> body.md
+            gh release edit "$TAG" --notes-file body.md
+          fi
