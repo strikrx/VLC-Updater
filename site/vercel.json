@@ -1,1 +1,0 @@
-{ "cleanUrls": true, "redirects": [{ "source": "/", "destination": "/home", "permanent": false }] }
