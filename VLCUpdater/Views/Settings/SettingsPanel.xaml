@@ -21,6 +21,7 @@
                     <v:ToggleRow x:Name="AutoRow" Glyph="&#xE895;" Title="Update VLC automatically" Hint="Installs a new nightly as soon as this app opens." />
                     <v:ToggleRow x:Name="BrokenRow" Glyph="&#xE72E;" Title="Protect against broken nightlies" Hint="If a new build won't start, go back to the last one. Windows asks permission again." />
                     <v:ToggleRow x:Name="LaunchRow" Glyph="&#xE768;" Title="Open VLC after updating" />
+                    <v:InstallerOptions x:Name="InstallerRow" />
                     <ComboBox x:Name="PausePicker" Header="Pause automatic installs" HorizontalAlignment="Stretch" SelectionChanged="PausePicker_SelectionChanged" />
                     <TextBlock x:Name="PauseHintText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
                 </StackPanel>

@@ -13,6 +13,8 @@ public sealed partial class StatusCard : UserControl
     private Phase _phase = Phase.Working;
 
     public event EventHandler? CancelClicked;
+    public event EventHandler? LaunchInstallerClicked;
+    public event EventHandler? ShowInstallerClicked;
 
     /// <summary>A status line that is not progress (up to date, installed, a problem). The activity log listens to it.</summary>
     public event EventHandler<StatusSettled>? Settled;
@@ -126,6 +128,13 @@ public sealed partial class StatusCard : UserControl
         CancelButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = enabled;
     }
+
+    /// <summary>Shows the two buttons for a downloaded installer that is waiting for the user.</summary>
+    public void SetInstallerReady(bool ready) =>
+        LaunchInstallerButton.Visibility = FolderButton.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+
+    private void LaunchInstallerButton_Click(object sender, RoutedEventArgs e) => LaunchInstallerClicked?.Invoke(this, EventArgs.Empty);
+    private void FolderButton_Click(object sender, RoutedEventArgs e) => ShowInstallerClicked?.Invoke(this, EventArgs.Empty);
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {

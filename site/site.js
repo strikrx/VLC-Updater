@@ -46,3 +46,20 @@ if (links.length) {
   }), { rootMargin: "-20% 0px -70% 0px" });
   document.querySelectorAll("section[id]").forEach(s => spy.observe(s));
 }
+
+// Point the download links straight at the newest release's files. If GitHub can't be asked, they open the release page.
+const download = document.getElementById("download");
+if (download) fetch("https://api.github.com/repos/strikrx/VLC-Updater/releases/latest")
+  .then(r => r.ok ? r.json() : null)
+  .then(async release => {
+    if (!release) return;
+    // File names are VLCUpdater-<Setup|Portable>-<version>-<arch>.<exe|zip>
+    const find = file => {
+      const [kind, rest] = file.split("-");
+      return release.assets.find(a => a.name.startsWith(`VLCUpdater-${kind}-`) && a.name.endsWith(`-${rest}`))?.browser_download_url;
+    };
+    document.querySelectorAll("[data-file]").forEach(a => a.href = find(a.dataset.file) ?? a.href);
+    const hints = await navigator.userAgentData?.getHighEntropyValues(["architecture"]).catch(() => null);
+    download.href = find(hints?.architecture === "arm" ? "Setup-arm64.exe" : "Setup-x64.exe") ?? download.href;
+  })
+  .catch(() => {});

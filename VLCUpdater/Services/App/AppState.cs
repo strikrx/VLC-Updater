@@ -24,6 +24,10 @@ public sealed class AppState
     /// <summary>true = install VLC updates as soon as the app opens; false = show "Update now" first.</summary>
     public bool AutoUpdate { get; set; } = true;
     public bool LaunchAfterUpdate { get; set; }
+    /// <summary>OFF by default. true = download only, then the user starts VLC's installer and clicks through it.</summary>
+    public bool RunInstallerMyself { get; set; }
+    /// <summary>Extra copy of each installer: null = none, "downloads" = the Downloads folder, else a folder path.</summary>
+    public string? KeepInstallerIn { get; set; }
     /// <summary>OFF by default. true = a new nightly that won't start is replaced by the previous one.</summary>
     public bool BrokenBuildProtection { get; set; }
     /// <summary>true = run "yt-dlp -U" each time the app opens.</summary>

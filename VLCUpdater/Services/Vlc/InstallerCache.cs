@@ -88,6 +88,20 @@ public static class InstallerCache
         finally { algorithm.Dispose(); }
     }
 
+    /// <summary>
+    /// The user's own copy of an installer (see AppState.KeepInstallerIn). This app never deletes it.
+    /// Returns its path, or null when no copy was asked for.
+    /// </summary>
+    public static async Task<string?> SaveCopyAsync(BuildInfo build, string installer, string? keepIn, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(keepIn)) return null;
+        var dir = keepIn == "downloads" ? Windows.Storage.UserDataPaths.GetDefault().Downloads : keepIn;
+        Directory.CreateDirectory(dir);
+        var copy = Path.Combine(dir, Path.GetFileName(PathFor(build)));
+        await Task.Run(() => File.Copy(installer, copy, overwrite: true), ct);
+        return copy;
+    }
+
     public static void MarkVerified(string exe, string sha512Hex)
     {
         try { File.WriteAllText(Sidecar(exe), sha512Hex); } catch { /* cache is best-effort */ }

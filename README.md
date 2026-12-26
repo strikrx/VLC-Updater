@@ -15,7 +15,7 @@
 
 ---
 
-Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is available, it downloads the installer, verifies its **SHA-512** checksum, and installs it silently over your existing VLC—leaving your settings in `%APPDATA%\vlc` completely untouched.
+Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is available, it downloads the installer, verifies its **SHA-512** checksum, and installs it over your existing VLC (silently, or with a Launch installer button if you prefer to run it yourself)—leaving your settings in `%APPDATA%\vlc` completely untouched.
 
 > **Requires:** Windows 10 1809 (build 17763) or newer · **64-bit** or **ARM64**
 ---

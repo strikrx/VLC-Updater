@@ -17,6 +17,8 @@ public sealed partial class MainWindow
         var background = Switch("Notify me about new nightlies in the background", _state.BackgroundCheck);
         var self = Switch("Update the Updater automatically", _state.AutoUpdateSelf);
         var ytDlp = Switch("Use yt-dlp features (if installed)", _state.YtDlpEnabled);
+        var installer = new InstallerOptions();
+        installer.Load(_state.RunInstallerMyself, _state.KeepInstallerIn);
         var accent = new RadioButtons { Header = "Accent color" };
         List<string> accents = ["system", "orange"];
         accent.Items.Add("Windows accent");
@@ -31,6 +33,7 @@ public sealed partial class MainWindow
         [
             ("Welcome to VLC Updater", "A few quick choices. Everything can be changed later in Settings.", []),
             ("VLC updates", "How should new nightlies be handled?", [auto, protect, launch, background]),
+            ("The installer", "VLC installs silently unless you choose to run its installer yourself.", [installer]),
             ("Updater and extras", "Updates for the Updater, and yt-dlp.", [self, ytDlp]),
             ("Look", "Pick a color. You can change it in Settings.", [accent]),
             ("All set", "Press Finish to save and check for the latest VLC nightly.", [])
@@ -65,6 +68,8 @@ public sealed partial class MainWindow
             _state.AutoUpdate = auto.IsOn;
             _state.LaunchAfterUpdate = launch.IsOn;
             _state.BrokenBuildProtection = protect.IsOn;
+            _state.RunInstallerMyself = installer.RunMyself;
+            _state.KeepInstallerIn = installer.KeepIn;
             _state.BackgroundCheck = background.IsOn;
             _state.AutoUpdateSelf = self.IsOn;
             _state.YtDlpEnabled = ytDlp.IsOn;

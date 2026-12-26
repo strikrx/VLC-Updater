@@ -107,6 +107,13 @@ public static class Strings
     public const string ClosingVlcDetail = "Force closing it so the update can install.";
     public const string WaitingForPermission = "Waiting for Windows permission. If you don't see the prompt, check the taskbar.";
     public const string InstallerRunning = "VLC's installer is running.";
+    public const string WizardRunning = "Finish the steps in VLC's installer window.";
+    public const string ReadyTitle = "Installer ready";
+    public static string ReadyDetail(string folder, string? copy) =>
+        $"{folder} is downloaded and verified. Launch it when you're ready." + (copy is null ? "" : $" Saved to {copy}");
+    public static string CopyFailed(string why) => $"Couldn't save a copy: {why}";
+    public const string WizardClosedTitle = "Installer closed";
+    public const string WizardClosed = "VLC was not updated. Press Update now to try again.";
     public static string InstallerStuck(int minutes) =>
         $"VLC's installer hasn't finished after {minutes} minutes. Restart the PC, then press Update now.";
 

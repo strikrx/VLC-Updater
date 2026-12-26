@@ -8,7 +8,7 @@ namespace VLCUpdater;
 public sealed partial class MainWindow
 {
     /// <summary>Install one specific nightly chosen in the Builds tab (works offline if it is cached).</summary>
-    private async Task InstallFolderAsync(string folder, bool protect = true)
+    private async Task InstallFolderAsync(string folder, bool protect = true, bool forceSilent = false)
     {
         Status.Set(Strings.Preparing, folder, Phase.Working);
 
@@ -17,15 +17,15 @@ public sealed partial class MainWindow
         catch (HttpRequestException) { /* offline: the cache may still have it */ }
         build ??= InstallerCache.TryGetBuild(folder, _target);
 
-        await InstallBuildAsync(build ?? throw new InvalidOperationException(Strings.NoExeForBuild), protect);
+        await InstallBuildAsync(build ?? throw new InvalidOperationException(Strings.NoExeForBuild), protect, forceSilent);
     }
 
-    private async Task InstallBuildAsync(BuildInfo build, bool protect = true)
+    private async Task InstallBuildAsync(BuildInfo build, bool protect = true, bool forceSilent = false)
     {
         _pending = null;
         try
         {
-            await InstallCoreAsync(build, protect);
+            await InstallCoreAsync(build, protect, forceSilent);
         }
         catch
         {
@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task InstallCoreAsync(BuildInfo build, bool protect)
+    private async Task InstallCoreAsync(BuildInfo build, bool protect, bool forceSilent)
     {
         var current = VlcLocator.Find();
         if (current?.Arch is { } have && have != build.Arch && !await ConfirmArchSwitchAsync(have, build.Arch))
@@ -54,6 +54,18 @@ public sealed partial class MainWindow
         var (installer, sha512) = await EnsureInstallerAsync(build);
         using var pin = await InstallerCache.PinAsync(installer, sha512, System.Security.Cryptography.SHA512.Create(), Ct);
 
+        string? copy = null;
+        string? copyError = null;
+        try { copy = await InstallerCache.SaveCopyAsync(build, installer, _state.KeepInstallerIn, Ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            CrashLog.Write(ex); // a full or missing folder must not block the update
+            copyError = Strings.CopyFailed(ex.Message);
+        }
+
+        var silent = forceSilent || !_state.RunInstallerMyself;
+        if (!silent) await WaitForLaunchAsync(build, copy ?? installer, copy, copyError);
+
         var wasRunning = await CloseVlcAsync();
 
         // Broken-build protection only judges a new build if the one being replaced passes the same test,
@@ -68,13 +80,19 @@ public sealed partial class MainWindow
         var stuck = false;
         try
         {
-            var code = await RunInstallerAsync(installer, build.Arch);
-            if (code != 0)
+            var code = await RunInstallerAsync(installer, build.Arch, silent);
+            if (!silent && code is 1 or 2) // NSIS: the user cancelled, or setup was aborted
+            {
+                _pending = build;
+                Status.Set(Strings.WizardClosedTitle, Strings.WizardClosed, Phase.Warn);
+                return;
+            }
+            if (code != 0 && silent)
             {
                 Status.Set(Strings.Retrying, Strings.RetryDetail(code), Phase.Working);
                 await Task.Delay(2000, Ct);
                 await CloseVlcAsync(); // it may have been opened again
-                code = await RunInstallerAsync(installer, build.Arch);
+                code = await RunInstallerAsync(installer, build.Arch, silent);
             }
             if (code != 0) throw new InvalidOperationException(Strings.InstallFailed(code));
 
@@ -135,7 +153,7 @@ public sealed partial class MainWindow
         }
 
         var note = actualArch != build.Arch ? Strings.ArchNote(actualArch, build.Arch) : "";
-        Status.Set(Strings.Updated, Strings.UpdatedDetail(build.Folder, actualArch, note), Phase.Good, vlcCurrent: true);
+        Status.Set(Strings.Updated, Format.Join(Strings.UpdatedDetail(build.Folder, actualArch, note), copyError), Phase.Good, vlcCurrent: true);
 
         if (_state.LaunchAfterUpdate || wasRunning)
         {
@@ -149,7 +167,7 @@ public sealed partial class MainWindow
         Status.Set(Strings.RollingBack, Strings.RollingBackDetail(bad, back), Phase.Warn);
         try
         {
-            await InstallFolderAsync(back, protect: false);
+            await InstallFolderAsync(back, protect: false, forceSilent: true); // a safety step: no wizard
         }
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
@@ -173,24 +191,59 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>"Run the installer myself": hold here until the user presses Launch installer (or Cancel).</summary>
+    private async Task WaitForLaunchAsync(BuildInfo build, string file, string? copy, string? copyError)
+    {
+        var launch = new TaskCompletionSource();
+        void Launch(object? s, EventArgs e) => launch.TrySetResult();
+        void Show(object? s, EventArgs e) => VlcProcess.OpenFolder(Path.GetDirectoryName(file)!);
+
+        Status.Set(Strings.ReadyTitle, Format.Join(Strings.ReadyDetail(build.Folder, copy), copyError), Phase.Warn);
+        Status.SetBar(false);
+        Status.SetInstallerReady(true);
+        Status.SetCancel(visible: true);
+        Status.LaunchInstallerClicked += Launch;
+        Status.ShowInstallerClicked += Show;
+        KeepAwake(false); // waiting for a person: the PC may sleep
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (Native.GetForegroundWindow() != hwnd) Native.FlashWindow(hwnd, true);
+        try
+        {
+            using var cancel = Ct.Register(() => launch.TrySetCanceled());
+            await launch.Task;
+        }
+        finally
+        {
+            KeepAwake(true);
+            Status.LaunchInstallerClicked -= Launch;
+            Status.ShowInstallerClicked -= Show;
+            if (!_closed)
+            {
+                Status.SetInstallerReady(false);
+                Status.SetCancel(visible: false);
+            }
+        }
+    }
+
     /// <summary>Says "waiting for permission" only until Windows has actually started the installer.</summary>
-    private async Task<int> RunInstallerAsync(string installer, VlcArch arch)
+    private async Task<int> RunInstallerAsync(string installer, VlcArch arch, bool silent)
     {
         var dir = Path.GetDirectoryName(VlcLocator.Find(arch)?.Exe)
                   ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VideoLAN", "VLC");
+        var running = silent ? Strings.InstallerRunning : Strings.WizardRunning;
         var clock = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         DateTime? began = null;
         clock.Tick += (_, _) =>
         {
-            if (!_closed && began is { } at) Status.SetDetail(Format.Join(Strings.InstallerRunning, $"{DateTime.Now - at:m\\:ss}"));
+            if (!_closed && began is { } at) Status.SetDetail(Format.Join(running, $"{DateTime.Now - at:m\\:ss}"));
         };
-        Status.Set(Strings.Installing, Elevation.IsElevated ? Strings.InstallerRunning : Strings.WaitingForPermission, Phase.Working);
+        Status.Set(Strings.Installing, Elevation.IsElevated ? running : Strings.WaitingForPermission, Phase.Working);
         Status.SetBar(true);
         Activate(); // the prompt opens in front only if its owner is in front; otherwise it flashes on the taskbar
         try
         {
-            return await UpdateService.InstallAsync(installer, dir, WinRT.Interop.WindowNative.GetWindowHandle(this),
-                () => { if (_closed) return; began = DateTime.Now; Status.SetDetail(Strings.InstallerRunning); clock.Start(); });
+            return await VlcSetup.RunAsync(installer, dir, silent, WinRT.Interop.WindowNative.GetWindowHandle(this),
+                () => { if (_closed) return; began = DateTime.Now; Status.SetDetail(running); clock.Start(); }, Ct);
         }
         finally { clock.Stop(); }
     }

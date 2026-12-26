@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -180,50 +179,4 @@ public sealed partial class UpdateService
     private static async Task<string> ExpectedHashAsync(BuildInfo build, CancellationToken ct) =>
         Net.FindChecksum(await Net.GetTextAsync(build.ShaUrl, ct).ConfigureAwait(false), build.ExeName)
         ?? throw new InvalidOperationException("SHA512SUM has no entry for the installer.");
-
-    /// <summary>
-    /// NSIS silent install over the existing install. Never uninstalls, so %APPDATA%\vlc is untouched.
-    /// <paramref name="owner"/> ties the UAC prompt to our window; <paramref name="started"/> runs once it is approved.
-    /// </summary>
-    public static async Task<int> InstallAsync(string installerPath, string vlcDir, IntPtr owner, Action started)
-    {
-        var psi = new ProcessStartInfo(installerPath, "/S")
-        {
-            UseShellExecute = true,
-            Verb = "runas", // one UAC prompt; the app itself stays unelevated
-            ErrorDialog = true, // required for the owner window to be used
-            ErrorDialogParentHandle = owner
-        };
-        var since = DateTime.UtcNow;
-        // Off the UI thread: Start doesn't return until the prompt is answered.
-        using var p = await Task.Run(() => Process.Start(psi))
-                      ?? throw new InvalidOperationException("Couldn't start the installer.");
-        started();
-
-        // Setup can linger long after VLC is updated. The plugin cache is rebuilt at the end of an install, so a fresh
-        // plugins.dat with no cache tool running, unchanged for a few seconds, also means done.
-        var deadline = DateTime.UtcNow.AddMinutes(AppConfig.InstallMaxMinutes);
-        DateTime? settled = null;
-        while (!p.HasExited)
-        {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException(Strings.InstallerStuck(AppConfig.InstallMaxMinutes));
-            settled = InPlace(vlcDir, since) ? settled ?? DateTime.UtcNow : null;
-            if (settled is { } at && DateTime.UtcNow - at > TimeSpan.FromSeconds(AppConfig.InstallSettledSeconds)) return 0;
-            await Task.Delay(500);
-        }
-        return p.ExitCode;
-    }
-
-    private static bool InPlace(string dir, DateTime since)
-    {
-        try
-        {
-            var cache = new FileInfo(Path.Combine(dir, "plugins", "plugins.dat"));
-            if (!File.Exists(Path.Combine(dir, "vlc.exe")) || !cache.Exists || cache.LastWriteTimeUtc < since) return false;
-            var tools = Process.GetProcessesByName("vlc-cache-gen");
-            foreach (var t in tools) t.Dispose();
-            return tools.Length == 0;
-        }
-        catch { return false; }
-    }
 }

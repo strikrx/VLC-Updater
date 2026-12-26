@@ -3,6 +3,7 @@ using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.Storage.Pickers;
 using VLCUpdater.Services;
 
 namespace VLCUpdater.Views;
@@ -59,6 +60,11 @@ public sealed partial class SettingsPanel : UserControl
         AutoRow.Toggled += (_, _) => Save(s => s.AutoUpdate = AutoRow.IsOn);
         BrokenRow.Toggled += (_, _) => Save(s => s.BrokenBuildProtection = BrokenRow.IsOn);
         LaunchRow.Toggled += (_, _) => Save(s => s.LaunchAfterUpdate = LaunchRow.IsOn);
+        InstallerRow.Changed += (_, _) => Save(s =>
+        {
+            s.RunInstallerMyself = InstallerRow.RunMyself;
+            s.KeepInstallerIn = InstallerRow.KeepIn;
+        });
         SelfRow.Toggled += (_, _) => Save(s => s.AutoUpdateSelf = SelfRow.IsOn);
         WhatsNewRow.Toggled += (_, _) => Save(s => s.ShowWhatsNew = WhatsNewRow.IsOn);
         PreRow.Toggled += (_, _) =>
@@ -97,6 +103,7 @@ public sealed partial class SettingsPanel : UserControl
         BrokenRow.IsOn = state.BrokenBuildProtection;
         LaunchRow.IsOn = state.LaunchAfterUpdate;
         SelfRow.IsOn = state.AutoUpdateSelf;
+        InstallerRow.Load(state.RunInstallerMyself, state.KeepInstallerIn);
         YtDlpGroup.IsAutoOn = state.YtDlpAutoUpdate;
         YtDlpGroup.IsFeatureOn = state.YtDlpEnabled;
         NoiseRow.IsOn = state.HideNoise;
@@ -383,4 +390,73 @@ public sealed partial class SettingsPanel : UserControl
     }
 
     private void SiteLink_Click(object sender, RoutedEventArgs e) => SiteWindow.Open((string)((FrameworkElement)sender).Tag);
+}
+
+/// <summary>Who runs VLC's installer, and where a copy of it goes. Shared by Settings and first-run setup.</summary>
+public sealed class InstallerOptions : StackPanel
+{
+    private readonly ToggleSwitch _myself = new() { Header = "Run VLC's installer myself (not silent)" };
+    private readonly ComboBox _keep = new() { Header = "Installer file", HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly HyperlinkButton _change = new() { Content = "Change folder…", Padding = new Thickness(0, 2, 0, 2) };
+    private bool _loading;
+
+    public bool RunMyself => _myself.IsOn;
+    /// <summary>null, "downloads" or a folder path (see AppState.KeepInstallerIn).</summary>
+    public string? KeepIn { get; private set; }
+    public event EventHandler? Changed;
+
+    public InstallerOptions()
+    {
+        Spacing = 8;
+        Children.Add(_myself);
+        Children.Add(_keep);
+        Children.Add(_change);
+        _myself.Toggled += (_, _) => Raise();
+        _keep.SelectionChanged += async (_, _) =>
+        {
+            if (_loading) return;
+            if (_keep.SelectedIndex == 2 && !IsFolder) await PickAsync();
+            else if (_keep.SelectedIndex < 2) { KeepIn = _keep.SelectedIndex == 1 ? "downloads" : null; Show(); Raise(); }
+        };
+        _change.Click += async (_, _) => await PickAsync();
+    }
+
+    public void Load(bool runMyself, string? keepIn)
+    {
+        _loading = true;
+        _myself.IsOn = runMyself;
+        KeepIn = keepIn;
+        _loading = false;
+        Show();
+    }
+
+    private bool IsFolder => KeepIn is not (null or "downloads");
+
+    private void Show()
+    {
+        _loading = true;
+        _keep.Items.Clear();
+        _keep.Items.Add("Delete it after installing");
+        _keep.Items.Add("Keep a copy in Downloads");
+        _keep.Items.Add(IsFolder ? $"Keep a copy in {KeepIn}" : "Keep a copy in another folder…");
+        _keep.SelectedIndex = IsFolder ? 2 : KeepIn is null ? 0 : 1;
+        _change.Visibility = IsFolder ? Visibility.Visible : Visibility.Collapsed;
+        _loading = false;
+    }
+
+    private async Task PickAsync()
+    {
+        try
+        {
+            var picked = await new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId).PickSingleFolderAsync();
+            if (picked is not null) { KeepIn = picked.Path; Raise(); }
+        }
+        catch (Exception ex) { Services.CrashLog.Write(ex); }
+        Show(); // also puts the old choice back if the picker was cancelled
+    }
+
+    private void Raise()
+    {
+        if (!_loading) Changed?.Invoke(this, EventArgs.Empty);
+    }
 }
