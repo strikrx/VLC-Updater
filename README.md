@@ -18,6 +18,7 @@
 Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is available, it downloads the installer, verifies its **SHA-512** checksum, and installs it over your existing VLC (silently, or with a *Launch installer* button if you prefer to run it yourself)—leaving your settings in `%APPDATA%\vlc` completely untouched.
 
 > **Requires:** Windows 10 1809 (build 17763) or newer · **64-bit (x64)** or **ARM64**
+> **MacOS:** Only for 27.10. Has been retired and was only designed for 1 release ever. macOS 13+ Intel and Apple M1+ **[macOS release](https://github.com/strikrx/VLC-Updater/releases/tag/v27.10)**:
 
 ---
 
