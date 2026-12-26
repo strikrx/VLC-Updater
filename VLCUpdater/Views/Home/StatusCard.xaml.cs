@@ -71,13 +71,14 @@ public sealed partial class StatusCard : UserControl
 
         StatusIcon.Foreground = phaseBrush;
         IconBadge.Background = tintBrush;
-        IconBadge.BorderBrush = tintBrush;
+        IconHalo.Background = tintBrush;
         Bar.Foreground = (Brush)Application.Current.Resources["VnuBrandBrush"];
 
         // Soft diagonal wash in the phase color: strongest top-left, gone by three quarters of the way across.
         if (phaseBrush is SolidColorBrush phase)
         {
             var c = phase.Color;
+            Edge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, c.R, c.G, c.B));
             Wash.Background = new LinearGradientBrush
             {
                 StartPoint = new Point(0, 0),
@@ -95,18 +96,67 @@ public sealed partial class StatusCard : UserControl
 
     public void SetDetail(string? detail)
     {
-        DetailText.Text = detail ?? "";
-        DetailText.Visibility = string.IsNullOrEmpty(detail) ? Visibility.Collapsed : Visibility.Visible;
+        var text = detail ?? "";
+        Chips.Children.Clear();
+
+        // On a finished card the first part is the sentence and the short facts after it become chips.
+        // Progress lines ("12 MB of 40 MB · 6 MB/s") and long parts such as file paths stay as plain text.
+        var parts = text.Split('\u00B7', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (_phase == Phase.Good && parts.Length > 1 && parts.Skip(1).All(p => p.Length <= MaxChipLength))
+        {
+            text = parts[0];
+            foreach (var part in parts.Skip(1)) Chips.Children.Add(Chip(part));
+        }
+
+        DetailText.Text = text;
+        DetailText.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Chips.Visibility = Chips.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>Shows/hides the bar (layout stays stable). Indeterminate = "working, no percentage".</summary>
+    private const int MaxChipLength = 40;
+
+    private static Border Chip(string text)
+    {
+        var glyph = "\uE946"; // info
+        if (text.StartsWith("next ", StringComparison.OrdinalIgnoreCase))
+        {
+            glyph = "\uE823"; // clock
+            text = char.ToUpper(text[0]) + text[1..];
+        }
+        else if (text.StartsWith("yt-dlp", StringComparison.OrdinalIgnoreCase)) glyph = "\uE896"; // download
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 12, Opacity = 0.7 });
+        row.Children.Add(new TextBlock { Text = text, FontSize = 12, Opacity = 0.85 });
+        return new Border
+        {
+            Child = row,
+            Padding = new Thickness(9, 4, 10, 4),
+            CornerRadius = (CornerRadius)Application.Current.Resources["VnuChipRadius"],
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            BorderThickness = new Thickness(1)
+        };
+    }
+
+    /// <summary>Shows/hides the bar. Indeterminate = "working, no percentage".</summary>
     public void SetBar(bool active, bool indeterminate = true)
     {
         Bar.IsIndeterminate = active && indeterminate;
         if (!active) Bar.Value = 0;
         Bar.Opacity = active ? 1 : 0;
+        _barActive = active;
         if (!active || indeterminate) PercentText.Visibility = Visibility.Collapsed;
+        FitProgressRow();
     }
+
+    private bool _barActive = true;
+
+    /// <summary>With no bar and no buttons the row is removed, so a finished card has no empty strip.</summary>
+    private void FitProgressRow() =>
+        ProgressRow.Visibility = _barActive || CancelButton.Visibility == Visibility.Visible
+            || LaunchInstallerButton.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>How far the download is, shown on the right of the bar ("42%").</summary>
     public void SetPercent(double percent)
@@ -127,11 +177,15 @@ public sealed partial class StatusCard : UserControl
     {
         CancelButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = enabled;
+        FitProgressRow();
     }
 
     /// <summary>Shows the two buttons for a downloaded installer that is waiting for the user.</summary>
-    public void SetInstallerReady(bool ready) =>
+    public void SetInstallerReady(bool ready)
+    {
         LaunchInstallerButton.Visibility = FolderButton.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        FitProgressRow();
+    }
 
     private void LaunchInstallerButton_Click(object sender, RoutedEventArgs e) => LaunchInstallerClicked?.Invoke(this, EventArgs.Empty);
     private void FolderButton_Click(object sender, RoutedEventArgs e) => ShowInstallerClicked?.Invoke(this, EventArgs.Empty);
