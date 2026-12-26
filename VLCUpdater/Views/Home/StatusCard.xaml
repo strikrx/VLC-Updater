@@ -11,8 +11,10 @@
     <Grid>
         <Border Style="{StaticResource VnuHero}" />
         <Border x:Name="Wash" CornerRadius="{StaticResource VnuHeroRadius}" IsHitTestVisible="False" />
+        <!-- A hairline in the phase color (set in code) over the neutral card stroke. -->
+        <Border x:Name="Edge" CornerRadius="{StaticResource VnuHeroRadius}" BorderThickness="1" IsHitTestVisible="False" />
 
-        <Grid Padding="22,20" ColumnSpacing="18" RowSpacing="16">
+        <Grid Padding="22,20" ColumnSpacing="18">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -22,20 +24,25 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <Border x:Name="IconBadge" Width="52" Height="52" CornerRadius="26" VerticalAlignment="Top"
-                    BorderThickness="1" Background="{StaticResource VnuPhaseWorkingTintBrush}"
-                    BorderBrush="{StaticResource VnuPhaseWorkingTintBrush}">
-                <FontIcon x:Name="StatusIcon" Glyph="&#xE895;" FontSize="24"
-                          Foreground="{StaticResource VnuPhaseWorkingBrush}" />
+            <!-- Icon inside a soft halo: two layers of the same tint. -->
+            <Border x:Name="IconHalo" Width="64" Height="64" CornerRadius="32" VerticalAlignment="Center"
+                    Background="{StaticResource VnuPhaseWorkingTintBrush}">
+                <Border x:Name="IconBadge" Width="48" Height="48" CornerRadius="24"
+                        Background="{StaticResource VnuPhaseWorkingTintBrush}">
+                    <FontIcon x:Name="StatusIcon" Glyph="&#xE895;" FontSize="24"
+                              Foreground="{StaticResource VnuPhaseWorkingBrush}" />
+                </Border>
             </Border>
 
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                 <TextBlock x:Name="TitleText" Style="{StaticResource VnuHeadline}" Text="Starting…" />
                 <TextBlock x:Name="DetailText" TextWrapping="Wrap" Visibility="Collapsed"
                            Opacity="{StaticResource VnuMutedOpacity}" />
+                <!-- Extra facts (next nightly, yt-dlp version) on a finished card. -->
+                <StackPanel x:Name="Chips" Orientation="Horizontal" Spacing="8" Margin="0,6,0,0" Visibility="Collapsed" />
             </StackPanel>
 
-            <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="12">
+            <Grid x:Name="ProgressRow" Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="12" Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
