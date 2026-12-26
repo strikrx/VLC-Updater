@@ -15,7 +15,15 @@ public sealed partial class ActionBar : UserControl
     /// <summary>"Undo last update" was pressed (only visible when there is a build to go back to).</summary>
     public event EventHandler? UndoClicked;
 
-    public ActionBar() => InitializeComponent();
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
+    private DateTime? _lastChecked;
+
+    public ActionBar()
+    {
+        InitializeComponent();
+        _clock.Tick += (_, _) => ShowLastChecked();
+        _clock.Start();
+    }
 
     /// <summary>Shows the undo button when <paramref name="backTo"/> is a build we can return to; hides it when null.</summary>
     public void SetUndo(string? backTo, bool busy)
@@ -40,7 +48,18 @@ public sealed partial class ActionBar : UserControl
         LaunchButton.IsEnabled = !busy && VlcLocator.FindVlcExe() is not null;
     }
 
-    public void SetLastChecked(DateTime? t) => LastCheckedText.Text = t is { } v ? Strings.LastChecked(v) : "";
+    public void SetLastChecked(DateTime? t)
+    {
+        _lastChecked = t;
+        ShowLastChecked();
+    }
+
+    private void ShowLastChecked()
+    {
+        LastCheckedText.Text = _lastChecked is { } v ? Strings.LastChecked(v) : "";
+        // Hovering still gives the exact time.
+        ToolTipService.SetToolTip(LastCheckedText, _lastChecked is { } at ? at.ToString("f") : null);
+    }
 
     private void PrimaryButton_Click(object sender, RoutedEventArgs e) => PrimaryClicked?.Invoke(this, EventArgs.Empty);
     private void UndoButton_Click(object sender, RoutedEventArgs e) => UndoClicked?.Invoke(this, EventArgs.Empty);

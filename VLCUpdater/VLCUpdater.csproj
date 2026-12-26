@@ -9,7 +9,7 @@
     <RootNamespace>VLCUpdater</RootNamespace>
     <AssemblyName>VLCUpdater</AssemblyName>
     <Product>VLC Updater</Product>
-    <Version Condition="'$(Version)' == ''">27.10</Version>
+    <Version Condition="'$(Version)' == ''">27.11</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>

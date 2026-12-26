@@ -70,6 +70,14 @@ public static class Nightly
 
 public static class Season
 {
+    /// <summary>A greeting from December 31 to January 7, naming the year that is starting. Null otherwise.</summary>
+    public static string? NewYear => DateTime.Now switch
+    {
+        { Month: 12, Day: 31 } d => $"Happy New Year {d.Year + 1}",
+        { Month: 1, Day: <= 7 } d => $"Happy New Year {d.Year}",
+        _ => null
+    };
+
     public static bool IsSnow => DateTime.Now is { Month: 12, Day: >= 15 } or { Month: 1, Day: 1 };
 }
 

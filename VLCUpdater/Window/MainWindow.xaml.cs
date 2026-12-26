@@ -58,7 +58,7 @@ public sealed partial class MainWindow : Window
         Settings.NoiseChanged += (_, on) => Changes.HideNoise = on;
         Settings.SnowChanged += (_, _) => ApplySnow();
         ClearCacheIfTagged();
-        AppTitleBar.Subtitle = Format.Join(Net.Label(Net.CurrentVersion), Elevation.IsElevated ? "Admin" : null);
+        AppTitleBar.Subtitle = Format.Join(Net.Label(Net.CurrentVersion), Elevation.IsElevated ? "Admin" : null, Season.NewYear);
         Gate.PrimaryClicked += async (_, _) => await UpdateFromGateAsync();
         Gate.CloseClicked += (_, _) => Close();
         Settings.BackdropChanged += (_, _) => ApplyBackdrop();
@@ -116,6 +116,8 @@ public sealed partial class MainWindow : Window
             await RunGuardedAsync(() => InstallFolderAsync(folder));
         };
 
+        WireShortcuts();
+        WireCatchUp();
         WireYtDlp();
         WireDownloads();
 

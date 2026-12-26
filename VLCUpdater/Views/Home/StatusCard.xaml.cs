@@ -11,6 +11,8 @@ namespace VLCUpdater.Views;
 public sealed partial class StatusCard : UserControl
 {
     private Phase _phase = Phase.Working;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
+    private TextBlock? _nextNightly;
 
     public event EventHandler? CancelClicked;
     public event EventHandler? LaunchInstallerClicked;
@@ -98,6 +100,15 @@ public sealed partial class StatusCard : UserControl
     {
         var text = detail ?? "";
         Chips.Children.Clear();
+        _nextNightly = null;
+        if (!_clock.IsEnabled)
+        {
+            _clock.Tick += (_, _) =>
+            {
+                if (_nextNightly is not null) _nextNightly.Text = Capital(Strings.NextNightly(Nightly.ExpectedLocal()));
+            };
+            _clock.Start();
+        }
 
         // On a finished card the first part is the sentence and the short facts after it become chips.
         // Progress lines ("12 MB of 40 MB · 6 MB/s") and long parts such as file paths stay as plain text.
@@ -115,19 +126,23 @@ public sealed partial class StatusCard : UserControl
 
     private const int MaxChipLength = 40;
 
-    private static Border Chip(string text)
+    private static string Capital(string text) => char.ToUpper(text[0]) + text[1..];
+
+    private Border Chip(string text)
     {
         var glyph = "\uE946"; // info
         if (text.StartsWith("next ", StringComparison.OrdinalIgnoreCase))
         {
             glyph = "\uE823"; // clock
-            text = char.ToUpper(text[0]) + text[1..];
+            text = Capital(text);
         }
         else if (text.StartsWith("yt-dlp", StringComparison.OrdinalIgnoreCase)) glyph = "\uE896"; // download
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 12, Opacity = 0.7 });
-        row.Children.Add(new TextBlock { Text = text, FontSize = 12, Opacity = 0.85 });
+        var label = new TextBlock { Text = text, FontSize = 12, Opacity = 0.85 };
+        if (glyph == "\uE823") _nextNightly = label;
+        row.Children.Add(label);
         return new Border
         {
             Child = row,

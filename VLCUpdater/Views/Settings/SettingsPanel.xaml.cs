@@ -50,6 +50,7 @@ public sealed partial class SettingsPanel : UserControl
     public SettingsPanel()
     {
         InitializeComponent();
+        ReleaseLink.NavigateUri = new Uri($"{AppConfig.RepoUrl}/releases/tag/v{Services.Net.Label(Services.Net.CurrentVersion)}");
 
         UseColorButton.Click += (_, _) =>
         {

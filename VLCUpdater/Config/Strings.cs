@@ -198,7 +198,16 @@ public static class Strings
     public const string BehindNone = "you're current";
     public const string BothUpToDate = "VLC and yt-dlp are up to date";
     public static string NextNightly(DateTime at) =>
-        "next nightly around " + at.ToString("ddd h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        "next nightly " + Until(at - DateTime.Now);
+
+    private static string Until(TimeSpan left)
+    {
+        var minutes = (int)Math.Ceiling(left.TotalMinutes);
+        if (minutes <= 1) return "due now";
+        if (minutes < 60) return $"in {minutes} minutes";
+        var hours = (int)Math.Round(left.TotalHours);
+        return hours == 1 ? "in about 1 hour" : $"in about {hours} hours";
+    }
     public const string OtherArea = "Other";
     /// <summary>Heading of an area group on the Changes tab, e.g. "Qt · 12".</summary>
     public static string AreaHeader(string area, int n) =>
@@ -254,7 +263,16 @@ public static class Strings
             : n == 0 ? "Off. Installers are removed after installing (about 60 MB each)."
             : $"Off. {used}, waiting to be installed.";
     }
-    public static string LastChecked(DateTime t) => $"Last checked {t:t}";
+    public static string LastChecked(DateTime t) => "Last checked " + Ago(DateTime.Now - t);
+
+    private static string Ago(TimeSpan past)
+    {
+        if (past.TotalMinutes < 1) return "just now";
+        var (n, unit) = past.TotalHours < 1 ? ((int)past.TotalMinutes, "minute")
+            : past.TotalDays < 1 ? ((int)past.TotalHours, "hour")
+            : ((int)past.TotalDays, "day");
+        return $"{n} {unit}{(n == 1 ? "" : "s")} ago";
+    }
     public static string CacheKeepChoice(int n) => $"The last {n}";
 
     // ---- 5.2.1 comforts ----

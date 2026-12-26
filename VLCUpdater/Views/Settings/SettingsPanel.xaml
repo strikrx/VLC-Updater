@@ -102,6 +102,7 @@
                         <TextBlock x:Name="VersionText" VerticalAlignment="Center" />
                         <Button x:Name="CheckUpdaterButton" Grid.Column="1" Content="Check for updates" Click="CheckUpdaterButton_Click" />
                     </Grid>
+                    <HyperlinkButton x:Name="ReleaseLink" Content="View this release on GitHub" Padding="0" />
                     <v:ToggleRow x:Name="SelfRow" Glyph="&#xE777;" Title="Update the Updater automatically" Hint="Required updates install even when this is off." />
                     <v:ToggleRow x:Name="WhatsNewRow" Glyph="&#xE789;" Title="Show what's new when it updates" />
                 </StackPanel>

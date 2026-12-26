@@ -33,7 +33,7 @@ Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is a
 | Intel | [`VLCUpdater-macOS-27.10-x86_64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.10/VLCUpdater-macOS-27.10-x86_64.dmg) |
 
 > [!IMPORTANT]
-> **The macOS app is not supported and has not been tested.** It was only ever designed for one release. No security updates are planned. A 27.11 may be issued only if a VLC change breaks the app.
+> **The macOS app is not supported and has not been tested.** It was only ever designed for one release. No security updates are planned. A further macOS build may be issued only if a VLC change breaks the app.
 
 1. Open the file and drag **VLC Updater** to Applications.
 2. The app is not notarized. After the first blocked launch, open **System Settings → Privacy & Security** and choose **Open Anyway**.
@@ -83,7 +83,10 @@ Add `/relaunch=1` to reopen the app after installation. *(Use `-arm64.exe` on AR
 ### Settings & extras
 - **Comfort settings** — Pause automatic installs for 1, 7, or 30 days, keep the window on top, set the check interval, pick an accent color, or reset everything (clears all saved data and restarts).
 - **Administrator tools** — Launch with *Run as administrator* to rebuild VLC's plugin cache and remove its desktop shortcut after updates.
-- **Seasonal touch** — Light snow from December 15 to January 1.
+- **Keyboard shortcuts** — **F5** checks for updates, **Ctrl+L** launches VLC, **Ctrl+O** opens the VLC config folder.
+- **Catch-up check** — Returning to the window checks again if the last check is older than your interval.
+- **At a glance** — Relative *Last checked* and *Next nightly* times, and a link to the current release in Settings.
+- **New Year greeting** — Shown in the title bar from December 31 to January 7.
 
 ---
 
