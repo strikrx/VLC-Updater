@@ -1,5 +1,4 @@
 name: macOS
-
 # Lives on main, builds the code on the "macos" branch, and adds the .dmg files to a Windows release.
 # Runs by itself after "Build & Release". Run it by hand to ship a Mac-only fix.
 on:
@@ -16,16 +15,12 @@ on:
         description: "Replace Mac files already on that release"
         type: boolean
         default: true
-
 permissions:
   contents: write
-
 concurrency: macos-release
-
 env:
   GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
   GH_REPO: ${{ github.repository }}
-
 jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
@@ -35,7 +30,6 @@ jobs:
       - uses: actions/checkout@main
         with:
           ref: macos
-
       - name: Pick the release
         id: pick
         env:
@@ -59,14 +53,12 @@ jobs:
             echo "$tag already has macOS $ver."; go=false
           fi
           { echo "tag=$tag"; echo "go=$go"; } >> "$GITHUB_OUTPUT"
-
       - name: Build both Macs
         if: steps.pick.outputs.go == 'true'
         run: |
-          ./package.sh arm64
-          ./package.sh x86_64
+          bash ./package.sh arm64
+          bash ./package.sh x86_64
           cd dist && shasum -a 256 *.dmg > SHA256SUMS-macOS.txt
-
       - name: Attach to the release
         if: steps.pick.outputs.go == 'true'
         env:
@@ -79,3 +71,4 @@ jobs:
             printf '\n<!-- macos -->\n## macOS %s\nPick **arm64** for M1 or newer (untested) or **x86_64** for Intel. macOS 13+.\nThe app is not notarized: after the first blocked launch, open System Settings > Privacy & Security and choose Open Anyway.\n' "$(cat VERSION)" >> body.md
             gh release edit "$TAG" --notes-file body.md
           fi
+
