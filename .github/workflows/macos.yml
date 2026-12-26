@@ -2,10 +2,6 @@ name: macOS
 # Lives on main, builds the code on the "macos" branch, and adds the .dmg files to a Windows release.
 # Runs by itself after "Build & Release". Run it by hand to ship a Mac-only fix.
 on:
-  workflow_run:
-    workflows: ["Build & Release"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
