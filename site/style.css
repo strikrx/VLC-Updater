@@ -73,3 +73,4 @@ footer { margin-top:72px; padding:28px 0 44px; border-top:1px solid var(--line);
 .features li:hover { border-color:#3a5a3d; background:#111511 }
 summary:hover { color:var(--sage) }
 footer { text-align:center }
+pre { overflow-x:auto } pre code { display:inline-block; padding:10px 14px; overflow-wrap:normal }

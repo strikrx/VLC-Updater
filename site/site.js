@@ -56,12 +56,20 @@ if (download) fetch("https://api.github.com/repos/strikrx/VLC-Updater/releases/l
     // File names are VLCUpdater-<Setup|Portable>-<version>-<arch>.<exe|zip>
     const find = file => {
       const [kind, rest] = file.split("-");
-      return release.assets.find(a => a.name.startsWith(`VLCUpdater-${kind}-`) && a.name.endsWith(`-${rest}`))?.browser_download_url;
+      return (kind === "macOS" ? macFiles : release)?.assets.find(a => a.name.startsWith(`VLCUpdater-${kind}-`) && a.name.endsWith(`-${rest}`))?.browser_download_url;
     };
+    // Mac is final, so later releases may be Windows only: look back for the last one with Mac files.
+    let macFiles = release;
+    for (let page = 1; page <= 5 && !macFiles?.assets.some(a => a.name.startsWith("VLCUpdater-macOS-")); page++) {
+      const list = await fetch(`https://api.github.com/repos/strikrx/VLC-Updater/releases?per_page=100&page=${page}`)
+        .then(r => r.ok ? r.json() : []);
+      if (!list.length) break;
+      macFiles = list.find(r => !r.draft && !r.prerelease && r.assets.some(a => a.name.startsWith("VLCUpdater-macOS-")));
+    }
     document.querySelectorAll("[data-file]").forEach(a => a.href = find(a.dataset.file) ?? a.href);
     const hints = await navigator.userAgentData?.getHighEntropyValues(["architecture"]).catch(() => null);
     const mac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
-    if (mac) download.lastChild.textContent = "Download for macOS";
+    if (mac) download.lastChild.textContent = "Download for macOS (unsupported)";
     // Browsers that don't say which chip a Mac has get the Apple Silicon build.
     const file = mac ? `macOS-${hints?.architecture === "x86" ? "x86_64" : "arm64"}.dmg`
       : hints?.architecture === "arm" ? "Setup-arm64.exe" : "Setup-x64.exe";
