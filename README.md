@@ -9,20 +9,23 @@
 [![Architecture](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-444?style=flat-square)](#install)
 [![Stack](https://img.shields.io/badge/.NET-11%20%7C%20WinUI%203-512BD4?style=flat-square&logo=dotnet)](#stack)
 
-[Website](https://vlc.devs.surf/home) · [Docs](https://vlc.devs.surf/docs) · [Install](#install) · [Features](#features) · [yt-dlp](#yt-dlp-tab) · [Self-update](#self-update) · [Background checks](#background-checks) · [Portable](#portable-mode) · [For developers](#for-developers)
+[Website](https://vlc.devs.surf/home) · [Docs](https://vlc.devs.surf/docs) · [Install](#install) · [Features](#features) · [yt-dlp](#yt-dlp-tab) · [Self-update](#self-update) · [Background checks](#background-checks) · [Portable](#portable-mode) · [Privacy](#privacy) · [For developers](#for-developers)
 
 </div>
 
 ---
 
-Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is available, it downloads the installer, verifies its **SHA-512** checksum, and installs it over your existing VLC (silently, or with a Launch installer button if you prefer to run it yourself)—leaving your settings in `%APPDATA%\vlc` completely untouched.
+Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is available, it downloads the installer, verifies its **SHA-512** checksum, and installs it over your existing VLC (silently, or with a *Launch installer* button if you prefer to run it yourself)—leaving your settings in `%APPDATA%\vlc` completely untouched.
 
-> **Requires:** Windows 10 1809 (build 17763) or newer · **64-bit** or **ARM64**
+> **Requires:** Windows 10 1809 (build 17763) or newer · **64-bit (x64)** or **ARM64**
+
 ---
 
 ## Install
 
-1. Download `VLCUpdater-Setup-<version>-x64.exe` from the **[latest release](https://github.com/strikrx/VLC-Updater/releases/latest)**.
+1. Download the setup for your architecture from the **[latest release](https://github.com/strikrx/VLC-Updater/releases/latest)**:
+   - **64-bit (x64):** `VLCUpdater-Setup-<version>-x64.exe`
+   - **ARM64:** `VLCUpdater-Setup-<version>-arm64.exe`
 2. Run it. No administrator rights required—it installs per user.
 3. Already installed? The updater offers new versions of itself, so you only do this once.
 
@@ -33,7 +36,7 @@ Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is a
 VLCUpdater-Setup-X.Y.Z-x64.exe /VERYSILENT
 ```
 
-Add `/relaunch=1` to reopen the app after installation.
+Add `/relaunch=1` to reopen the app after installation. *(Use `-arm64.exe` on ARM64 devices.)*
 
 </details>
 
@@ -41,7 +44,7 @@ Add `/relaunch=1` to reopen the app after installation.
 
 ## Features
 
-### Updating & Reliability
+### Updating & reliability
 - **Checks and installs on open** — Downloads in the background while VLC keeps running, then closes VLC (force-closing without asking) only right before installing. Prefer control? Turn off automatic installs to get an *Update now* button.
 - **Tough downloads** — Resumes after a dropped connection or stall, retries with backoff, and displays speed and time remaining.
 - **Changed digits** — Build numbers highlight removed digits in red and incoming digits in green.
@@ -54,7 +57,7 @@ Add `/relaunch=1` to reopen the app after installation.
 - **Builds tab** — Install any of the 15 newest builds, undo the last update, skip a broken nightly, and view recent installs and activity. Saving installers is off by default; turn it on to keep **2, 3, 5, or 10** (the current and previous builds are never removed) for offline rollback.
 - **yt-dlp tab** — Download video or audio straight from the app (see [yt-dlp tab](#yt-dlp-tab)).
 
-### Settings & Extras
+### Settings & extras
 - **Comfort settings** — Pause automatic installs for 1, 7, or 30 days, keep the window on top, set the check interval, pick an accent color, or reset everything (clears all saved data and restarts).
 - **Administrator tools** — Launch with *Run as administrator* to rebuild VLC's plugin cache and remove its desktop shortcut after updates.
 - **Seasonal touch** — Light snow from December 15 to January 1.
@@ -105,15 +108,17 @@ Enable **Settings → Check for new nightlies in the background** to register a 
 | What | Path |
 |---|---|
 | Saved state | `%LOCALAPPDATA%\VLCUpdater\state.json` |
-| Installer cache | `%LOCALAPPDATA%\VLCUpdater\cache\x64` |
+| Installer cache | `%LOCALAPPDATA%\VLCUpdater\cache\<arch>` *(e.g. `x64`)* |
 | Portable data | `Data\` beside `VLCUpdater.exe` |
 | VLC settings *(untouched)* | `%APPDATA%\vlc` |
 
-### Where builds come from
+### Build channels
 
-64-bit VLC nightlies are fetched from:
-- **Primary:** `https://artifacts.videolan.org/vlc/nightly-win64/`
-- **Fallback:** `https://artifacts.videolan.org/vlc/nightly-win64-llvm/`
+| Architecture | Role | URL |
+|---|---|---|
+| **x64** | Primary | `https://artifacts.videolan.org/vlc/nightly-win64/` |
+| **x64** | Fallback | `https://artifacts.videolan.org/vlc/nightly-win64-llvm/` |
+| **ARM64** | Primary | `https://artifacts.videolan.org/vlc/nightly-win64-arm-llvm/` |
 
 The full channel list is defined in [`VLCUpdater/Config/AppConfig.cs`](VLCUpdater/Config/AppConfig.cs).
 
@@ -127,9 +132,21 @@ Open **Windows Settings → Apps → VLC Updater**. This removes everything the 
 
 ---
 
+## Privacy
+
+VLC Updater contains **no tracking or telemetry**. It only contacts:
+
+- **`https://artifacts.videolan.org/`** — checks for and downloads VLC nightly builds
+- **`https://vlc.devs.surf/`** — project website & docs *(no tracking)*
+
+> [!NOTE]
+> Self-updates also check this repository's **GitHub Releases**, and the optional **yt-dlp** tab uses `yt-dlp` / `winget` when installed or used.
+
+---
+
 ## For developers
 
-Start with **[AGENTS.md](AGENTS.md)** (for both people and AI agents). It covers the ground rules, a "change X, edit file Y" map, and the design language.
+Building locally or maintaining a fork? Start with **[AGENTS.md](AGENTS.md)** (for both people and AI agents). It covers the ground rules, a "change X, edit file Y" map, and the design language.
 
 ### Stack
 
@@ -164,7 +181,7 @@ Dependabot checks NuGet and GitHub Actions weekly. Windows App SDK and Windows S
 
 ### Versioning & releases
 
-`VERSION` is the single source of truth for the app version, installer filename (`VLCUpdater-Setup-27.2-x64.exe`), git tag (`v27.2`), and GitHub Release. The major number follows the year.
+`VERSION` is the single source of truth for the app version, installer filename (e.g., `VLCUpdater-Setup-27.2-x64.exe`), git tag (`v27.2`), and GitHub Release. The major number follows the year.
 
 1. Edit `VERSION`.
 2. Overwrite `CHANGELOG.md` with that release's notes. The first line must be `# What's new in X.Y.Z`.
@@ -183,25 +200,17 @@ Dependabot checks NuGet and GitHub Actions weekly. Windows App SDK and Windows S
 - x64 installer smoke test (install, reinstall, uninstall)
 - Post-publish download verified against `SHA256SUMS.txt`
 
-### Release tags
-
-Tick the workflow toggles—or edit a GitHub release and place a tag **on its own line**:
-
-| Tag | Effect |
-|---|---|
-| `#force#` | Blocks the app until updated, even offline once seen. |
-| `#clear#` | Wipes saved data and cached installers after updating. |
-| `#manual#` | Disables auto-update; user downloads from GitHub. |
-| `#clearf#`, `#manualf#` | Same as above, and forced. |
-
-- Tags apply even if a user previously skipped that version.
-- Removing `#force#` lifts the block on the next successful check.
-- Forced updates install automatically even when self-update is off *(27.2.1+; 27.2 shows a lock screen with an **Update now** button)*.
-- Only **27.2 and newer** understand release tags. See [`DEPENDENCIES.md`](.github/DEPENDENCIES.md) for versions.
-
 ### Installer notes
 
 Matches Windows light/dark mode, installs per user (no admin), and supports Windows 10 (1809) or newer. Running a newer setup over an older installation shows *update* and keeps your settings.
 
 > [!CAUTION]
 > Never change the `AppId` GUID or the notification AUMID—existing installations will stop being recognized.
+
+---
+
+<div align="center">
+
+Copyright © 2026 strikrx
+
+</div>
