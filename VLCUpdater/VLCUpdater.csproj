@@ -1,36 +1,52 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- App identity & target -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
-    <!-- Windows 10 1809 (build 17763) or newer. We compile against the 26100 SDK; Windows 11 extras are checked at run time. -->
+    <!-- Windows 10 1809 (build 17763) or newer; compiled against the 26100 SDK.
+         Windows 11 extras are checked at run time.
+         SupportedOSPlatformVersion defaults to TargetPlatformMinVersion on Windows. -->
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
-    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+
     <RootNamespace>VLCUpdater</RootNamespace>
     <AssemblyName>VLCUpdater</AssemblyName>
     <Product>VLC Updater</Product>
     <Version Condition="'$(Version)' == ''">27.11</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <!-- CI builds x64 and ARM64. ARM64 is on unless you untick it (best-effort: x64 still releases if it fails).
-         CI publishes with -r win-<arch> -p:Platform=<arch>. A plain IDE build defaults to x64. -->
-    <Platforms>x64;ARM64</Platforms>
-    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
-    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
-    <UseWinUI>true</UseWinUI>
+  </PropertyGroup>
 
-    <!-- Unpackaged + self-contained: no MSIX, no runtime installs -->
+  <!-- Platforms & unpackaged self-contained deployment -->
+  <PropertyGroup>
+    <!-- CI publishes with -r win-<arch> -p:Platform=<arch> (ARM64 is best-effort).
+         A plain IDE build defaults to x64. -->
+    <Platforms>x64;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU' or '$(Platform)' == 'Any CPU'">x64</Platform>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+
+    <UseWinUI>true</UseWinUI>
+    <!-- Keep EnableMsixTooling=true even when unpackaged so PRI resources are generated on publish. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
+  </PropertyGroup>
 
-    <!-- Faster start-up: precompile the app for the CPU it ships for (publish only; a normal build is unchanged).
-         If a publish ever fails inside "crossgen", delete this one line and everything else keeps working. -->
+  <!-- Publish optimizations -->
+  <PropertyGroup>
+    <!-- Precompile for the target CPU on Release publish for faster startup.
+         If crossgen ever fails, set this to false. -->
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
-    <!-- Ship only English satellite resources from NuGet dependencies (smaller setup). -->
+    <!-- Explicitly disable trimming: WinUI 3 apps can crash at startup (0xc000027b) if enabled
+         via a publish profile or CI flag. Remove this if you later migrate to Native AOT. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- Keep .NET satellite assemblies to English only (smaller setup). -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Keep PDBs in bin/ for symbolication without shipping them in the installer. -->
+    <CopyOutputSymbolsToPublishDirectory Condition="'$(Configuration)' == 'Release'">false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
 
   <ItemGroup>
@@ -40,10 +56,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Keep app.ico as Content only if loaded from disk at run time (e.g. AppWindow.SetIcon);
+         ApplicationIcon already embeds it inside the executable. -->
     <Content Include="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\app-logo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\vlc-about-example.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The release notes of THIS version, shown in the "What's new" dialog after an update (and offline). -->
+    <!-- Release notes for this version, shown in the "What's new" dialog (including offline). -->
     <Content Include="..\CHANGELOG.md" Link="CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
