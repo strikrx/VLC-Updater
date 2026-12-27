@@ -21,6 +21,25 @@
   <link rel="apple-touch-icon" href="/VLC.png">
   <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <style>
+    .is-win #macos { display: none; }
+    #macos { margin: 2rem 0 0; }
+    #macos summary { cursor: pointer; }
+    #macos .picks { margin: .5rem 0 0; }
+  </style>
+  <script>
+    (() => {
+      const platform = navigator.userAgentData?.platform || navigator.platform || "";
+      const ua = navigator.userAgent || "";
+      const isWin = /win/i.test(platform) || /windows/i.test(ua);
+      const isMac = !isWin
+        && (/mac/i.test(platform) || /macintosh|mac os x/i.test(ua))
+        && !/iphone|ipad|ipod/i.test(ua)
+        && (navigator.maxTouchPoints || 0) <= 1;
+      if (isWin) document.documentElement.classList.add("is-win");
+      if (isMac) document.documentElement.classList.add("is-mac");
+    })();
+  </script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -31,7 +50,7 @@
     "downloadUrl": "https://github.com/strikrx/VLC-Updater/releases/latest",
     "image": "https://vlc.devs.surf/app.webp",
     "applicationCategory": "UtilitiesApplication",
-    "operatingSystem": "Windows 10, Windows 11, macOS",
+    "operatingSystem": "Windows 10, Windows 11",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -57,7 +76,7 @@
     <section class="hero">
       <div>
         <h1>Your VLC nightly, kept current.</h1>
-        <p>A small, dark app for Windows (with a final, unsupported macOS release) that fetches VideoLAN’s newest nightly build and installs it over yours. Your VLC settings stay as they are.</p>
+        <p>A small, dark app for Windows that fetches VideoLAN’s newest nightly build and installs it over yours. Your VLC settings stay as they are.</p>
         <p class="actions">
           <a class="button" id="download" href="https://github.com/strikrx/VLC-Updater/releases/latest"><i data-lucide="download" aria-hidden="true"></i>Download for Windows</a>
           <a href="/docs">Read the docs</a>
@@ -69,12 +88,7 @@
           <a data-file="Portable-x64.zip" href="https://github.com/strikrx/VLC-Updater/releases/latest">x64 portable</a>
           <a data-file="Portable-arm64.zip" href="https://github.com/strikrx/VLC-Updater/releases/latest">ARM64 portable</a>
         </p>
-        <p class="picks meta">
-          macOS 27.10 (final, <a href="/docs#macos">not supported</a>):
-          <a data-file="macOS-arm64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Apple Silicon</a>
-          <a data-file="macOS-x86_64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Intel</a>
-        </p>
-        <p class="meta">Windows 10 1809 or newer, x64 and ARM64. macOS 13 or newer for the unsupported final release<span id="version" hidden></span></p>
+        <p class="meta">Windows 10 1809 or newer, x64 and ARM64<span id="version" hidden></span></p>
       </div>
 
       <figure class="update">
@@ -132,6 +146,15 @@
         </div>
       </li>
     </ul>
+
+    <details id="macos" class="meta">
+      <summary>macOS 27.10 (final, not supported)</summary>
+      <p class="picks meta">
+        macOS 13 or newer, <a href="/docs#macos">not supported or tested</a>:
+        <a data-file="macOS-arm64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Apple Silicon</a>
+        <a data-file="macOS-x86_64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Intel</a>
+      </p>
+    </details>
   </main>
 
   <footer>
@@ -140,6 +163,11 @@
 
   <script>
     (() => {
+      if (document.documentElement.classList.contains("is-mac")) {
+        const mac = document.getElementById("macos");
+        if (mac) mac.open = true;
+      }
+
       const el = document.querySelector(".build");
       if (!el) return;
       const now = new Date();
