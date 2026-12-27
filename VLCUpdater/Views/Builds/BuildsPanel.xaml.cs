@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using VLCUpdater.Services;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace VLCUpdater.Views;
 
@@ -111,7 +110,7 @@ public sealed partial class BuildsPanel : UserControl
             var online = new MenuFlyoutItem { Text = "Open build folder online" };
             online.Click += (_, _) => OpenOnline(folder);
             var copy = new MenuFlyoutItem { Text = "Copy build name" };
-            copy.Click += (_, _) => Copy(folder);
+            copy.Click += (_, _) => ClipboardText.TrySet(folder);
             var menu = new MenuFlyout();
             menu.Items.Add(online);
             menu.Items.Add(copy);
@@ -161,17 +160,6 @@ public sealed partial class BuildsPanel : UserControl
     {
         if (!AppConfig.Channels.TryGetValue(_target, out var channels) || channels.Length == 0) return;
         _ = Windows.System.Launcher.LaunchUriAsync(new Uri($"{AppConfig.NightlyRoot}{channels[0]}/{folder}/"));
-    }
-
-    private static void Copy(string text)
-    {
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(text);
-            Clipboard.SetContent(package);
-        }
-        catch { /* clipboard busy */ }
     }
 
     // ---------- saved installers ----------

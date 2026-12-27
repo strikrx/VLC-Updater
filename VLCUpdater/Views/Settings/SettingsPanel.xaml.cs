@@ -155,12 +155,9 @@ public sealed partial class SettingsPanel : UserControl
     {
         try
         {
-            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            data.SetText(Diagnostics.Build(_state));
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-            DiagnosticsButton.Content = Strings.Copied;
+            if (ClipboardText.TrySet(Diagnostics.Build(_state))) DiagnosticsButton.Content = Strings.Copied;
         }
-        catch (Exception ex) { CrashLog.Write(ex); } // clipboard busy: the button keeps its label
+        catch (Exception ex) { CrashLog.Write(ex); }
     }
 
     // ---------- window background ----------

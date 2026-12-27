@@ -38,7 +38,8 @@
             </Border>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                <TextBlock x:Name="TitleText" Style="{StaticResource VnuHeadline}" Text="Starting…" />
+                <TextBlock x:Name="TitleText" Style="{StaticResource VnuHeadline}" Text="Starting…"
+                           AutomationProperties.LiveSetting="Polite" />
                 <TextBlock x:Name="DetailText" TextWrapping="Wrap" Visibility="Collapsed"
                            Opacity="{StaticResource VnuMutedOpacity}" />
                 <!-- Extra facts (next nightly, yt-dlp version) on a finished card. -->

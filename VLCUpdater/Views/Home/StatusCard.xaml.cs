@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -26,6 +27,7 @@ public sealed partial class StatusCard : UserControl
     /// <summary>Sets headline, detail line and the icon/color for the phase.</summary>
     public void Set(string title, string? detail, Phase phase, bool vlcCurrent = false)
     {
+        var announce = title != _title;
         (_title, _detail, _vlcCurrent) = (title, detail, vlcCurrent);
         _phase = phase;
         TitleText.Text = title;
@@ -40,6 +42,8 @@ public sealed partial class StatusCard : UserControl
         };
         ApplyPhaseBrushes();
         Combine();
+        // Screen readers hear a new headline without moving focus.
+        if (announce) FrameworkElementAutomationPeer.FromElement(TitleText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         if (phase is not (Phase.Working or Phase.Download)) Settled?.Invoke(this, new StatusSettled(title, detail, phase));
     }
 

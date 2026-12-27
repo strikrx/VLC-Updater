@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using VLCUpdater.Services;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace VLCUpdater.Views;
 
@@ -40,30 +39,19 @@ public sealed partial class ChangesPanel : UserControl
         Render();
     }
 
-    private static void CopyText(string text)
-    {
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(text);
-            Clipboard.SetContent(package);
-        }
-        catch { /* clipboard busy: nothing to do */ }
-    }
-
     private async void CopyListLink_Click(object sender, RoutedEventArgs e)
     {
         if (_log is not { } log) return;
         var hide = _hideNoise;
         var lines = log.Commits.Where(c => CommitFilter.Matches(c, FilterBox.Text, hide)).Select(c => $"{c.ShortId} {c.Title}");
-        CopyText(string.Join("\n", lines));
+        if (!ClipboardText.TrySet(string.Join("\n", lines))) return;
 
         CopyIcon.Glyph = Icons.Check;
         await Task.Delay(1500);
         CopyIcon.Glyph = "\uE8C8";
     }
 
-    private void FilterBox_TextChanged(object sender, TextChangedEventArgs e) => Render();
+    private void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Render();
 
     /// <summary>Draws the header and the commits that pass the filter.</summary>
     private void Render()
@@ -141,15 +129,15 @@ public sealed partial class ChangesPanel : UserControl
     {
         var menu = new MenuFlyout();
         var copyId = new MenuFlyoutItem { Text = Strings.CopyId };
-        copyId.Click += (_, _) => CopyText(c.ShortId);
+        copyId.Click += (_, _) => ClipboardText.TrySet(c.ShortId);
         var copyTitle = new MenuFlyoutItem { Text = Strings.CopyTitle };
-        copyTitle.Click += (_, _) => CopyText(c.Title);
+        copyTitle.Click += (_, _) => ClipboardText.TrySet(c.Title);
         menu.Items.Add(copyId);
         menu.Items.Add(copyTitle);
         if (Net.IsWebLink(c.Url) && Uri.TryCreate(c.Url, UriKind.Absolute, out var link))
         {
             var copyLink = new MenuFlyoutItem { Text = Strings.CopyLink };
-            copyLink.Click += (_, _) => CopyText(link.ToString());
+            copyLink.Click += (_, _) => ClipboardText.TrySet(link.ToString());
             menu.Items.Add(copyLink);
         }
 
@@ -173,7 +161,7 @@ public sealed partial class ChangesPanel : UserControl
 
         // A transparent background makes the whole row respond to the pointer, not only the text.
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var row = new Border { Child = content, Padding = new Thickness(10, 7, 10, 8), CornerRadius = new CornerRadius(8), Background = clear };
+        var row = new Border { Child = content, Padding = new Thickness(10, 7, 10, 8), CornerRadius = new CornerRadius(8), Background = clear, BackgroundTransition = new BrushTransition() };
         row.PointerEntered += (_, _) => row.Background = Theme("SubtleFillColorSecondaryBrush");
         row.PointerExited += (_, _) => row.Background = clear;
         row.ContextFlyout = menu; // right-click a commit to copy its ID, title or link

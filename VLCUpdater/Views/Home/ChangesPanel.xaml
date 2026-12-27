@@ -25,14 +25,14 @@
                                  VerticalAlignment="Top" Visibility="Collapsed" />
             </Grid>
 
-            <!-- Filter: shown only while a commit list is on screen. Logic lives in Services/CommitFilter.cs. -->
+            <!-- Filter: shown only while a commit list is on screen. Logic lives in Services/Updates/ChangelogService.cs. -->
             <Grid x:Name="FilterBar" Grid.Row="1" ColumnSpacing="12" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="FilterBox" PlaceholderText="Filter by text or author…"
-                         TextChanged="FilterBox_TextChanged" />
+                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Filter by text or author…" QueryIcon="Find"
+                                AutomationProperties.Name="Filter commits" TextChanged="FilterBox_TextChanged" />
                 <Button x:Name="CopyButton" Grid.Column="1" Click="CopyListLink_Click"
                         ToolTipService.ToolTip="Copy list" AutomationProperties.Name="Copy list">
                     <FontIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="14" />

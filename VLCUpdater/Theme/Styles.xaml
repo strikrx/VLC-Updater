@@ -40,15 +40,11 @@
 
     <!-- ═══ Typography ═══ -->
 
-    <Style x:Key="VnuHeadline" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="20" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="LineHeight" Value="28" />
+    <Style x:Key="VnuHeadline" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <Style x:Key="VnuLabel" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="12" />
+    <Style x:Key="VnuLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
     </Style>
 

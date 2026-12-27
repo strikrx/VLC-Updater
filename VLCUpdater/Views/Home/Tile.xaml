@@ -3,9 +3,17 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- One small stat card: icon chip, LABEL, big mono value, muted sub line. Hover lifts the border. -->
-    <Border x:Name="Surface" Style="{StaticResource VnuCard}" Padding="14,12"
-            PointerEntered="Surface_PointerEntered" PointerExited="Surface_PointerExited">
+    <!-- One small stat card: icon chip, LABEL, big mono value, muted sub line. A real Button: hover, press, focus and keyboard come with it. -->
+    <Button x:Name="Surface" Click="Surface_Click" Padding="14,12" CornerRadius="{StaticResource VnuCardRadius}"
+            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
+            ToolTipService.ToolTip="Click to copy">
+        <Button.Resources>
+            <StaticResource x:Key="ButtonBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="CardBackgroundFillColorSecondaryBrush" />
+            <StaticResource x:Key="ButtonBorderBrush" ResourceKey="CardStrokeColorDefaultBrush" />
+            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="VnuBrandBrush" />
+        </Button.Resources>
         <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -23,5 +31,5 @@
                            Opacity="0.55" TextWrapping="Wrap" />
             </StackPanel>
         </Grid>
-    </Border>
+    </Button>
 </UserControl>
