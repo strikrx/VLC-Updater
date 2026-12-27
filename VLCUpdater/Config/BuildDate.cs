@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 
 /// <summary>
-/// Turns the date VLC shows in its About box ("Dec  9 2026 04:15:50") into a nightly folder. Pure, no UI.
+/// Turns the date VLC shows in its About box ("Jan 9 2027 04:15:50") into a nightly folder. Pure, no UI.
 /// VLC shows when it was COMPILED; the folder is named when the build was PUBLISHED, a little later (both UTC).
 /// </summary>
 namespace VLCUpdater;
