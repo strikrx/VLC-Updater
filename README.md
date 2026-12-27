@@ -199,10 +199,10 @@ Building locally or maintaining a fork? Start with **[AGENTS.md](AGENTS.md)** (f
 | Piece | What |
 |---|---|
 | **Runtime** | .NET 11, C# 15 |
-| **UI** | WinUI 3 via Windows App SDK 2.x — unpackaged & self-contained (no MSIX, no runtime install) |
+| **UI** | WinUI 3 via Windows App SDK 2.7.x — unpackaged & self-contained (no MSIX, no runtime install) |
 | **Packages** | Central package management in [`Directory.Packages.props`](Directory.Packages.props) |
 | **Build settings** | [`Directory.Build.props`](Directory.Build.props) (C# version, nullable, NuGet audit) and [`.editorconfig`](.editorconfig) |
-| **Installer** | Inno Setup 7.2 *(preview; first release with the light/dark wizard)* |
+| **Installer** | Inno Setup 7 *; first release with the light/dark wizard)* |
 | **CI** | GitHub Actions — releases run manually, pull requests are build-checked |
 | **Dependency updates** | Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) |
 
@@ -227,7 +227,7 @@ Dependabot checks NuGet and GitHub Actions weekly. Windows App SDK and Windows S
 
 ### Versioning & releases
 
-`VERSION` is the single source of truth for the app version, installer filename (e.g., `VLCUpdater-Setup-27.2-x64.exe`), git tag (`v27.2`), and GitHub Release. The major number follows the year.
+`VERSION` is the single source of truth for the app version, installer filename (e.g., `VLCUpdater-Setup-27.2-x64.exe`), git tag (`v27.12`), and GitHub Release. The major number follows the year.
 
 1. Edit `VERSION`.
 2. Overwrite `CHANGELOG.md` with that release's notes. The first line must be `# What's new in X.Y.Z`.
