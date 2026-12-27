@@ -3,10 +3,12 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     RequestedTheme="Dark">
-    <!-- Always dark: the window is OLED black (see Theme/Tokens.xaml), so light controls would be unreadable on it. -->
+    <!-- Forced Dark: the window background is OLED black (see Theme/Tokens.xaml), so Light controls would be unreadable.
+         Note: WinUI still overrides RequestedTheme when Windows High Contrast is active. -->
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- Must stay first so Theme/Styles.xaml overrides WinUI defaults. -->
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <ResourceDictionary Source="ms-appx:///Theme/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
