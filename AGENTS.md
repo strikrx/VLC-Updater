@@ -87,7 +87,7 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 
 ## 3. Structure (guidelines, keep it cheap for the next agent)
 * **Folders:** `Views/` is split by page (`Home`, `Builds`, `Settings`, `YtDlp`, `Dialogs`), namespaces stay `VLCUpdater.Views`. `MainWindow` lives in `Window/`. The installer and its images are in `installer/`.
-* **(keep) Fewer than 100 files** in the repository. Add to an existing file before creating a small one.
+* **(keep) 100 files max** in the repository. Add to an existing file before creating a small one.
 * **(keep) `site/` stays out of uploads.** When handing over or uploading the repository's files, leave out the whole `/site` folder:
   it counts toward the 100-file upload limit even when unchanged. Include it only when the task asked to update the site. The site is not updated often.
 * **Small files.** Under ~150 lines is nice; consider splitting past ~250 (partial class for `MainWindow`, new `UserControl` for UI). One topic per file.
