@@ -1,16 +1,11 @@
-# What's new in 27.12
+# What's new in 27.12.1
 
 ## New
-- MINOR Improvements under the hood.
-- Optional update.
+- yt-dlp: bulk download. Paste links one per line, or import them from a .txt file. Failed links stay in the box to retry.
+- yt-dlp: drag links onto the tab, press Ctrl+Enter to download, and see recent downloads.
+- Default theme with thinner Acrylic, in light and dark.
+- Expert mode (Settings, Appearance): technical details and full yt-dlp error output.
 
 ## Improved
-- Build tiles work from the keyboard, with proper hover and press states.
-- The commit filter is now a search box.
-- Copied text stays on the clipboard after you close the app.
-- Screen readers announce status changes.
-
-## Fixed
-- "Run a check now" shows a warning when the check couldn't run.
-## Note
-- 27.12 is Windows only. macOS stays on 27.10, its final release.
+- Holiday snow now shows in dark mode only.
+- OLED black is now Default Alt: pure black or pure white, following Windows.

@@ -21,7 +21,8 @@ public sealed partial class MainWindow
 
     private void ApplySnow()
     {
-        var want = _state.Snow && Season.IsSnow && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        Settings.ShowSnow(Season.IsSnow && IsDark); // white snow: dark mode only
+        var want = _state.Snow && IsDark && Season.IsSnow && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
         if (want == (_sky is not null)) return;
         if (!want)
         {

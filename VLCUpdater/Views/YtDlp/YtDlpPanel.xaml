@@ -19,16 +19,23 @@
                     <StackPanel Spacing="6">
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBox x:Name="UrlBox" PlaceholderText="Paste a video or audio link" AutomationProperties.Name="Link"/>
+                            <TextBox x:Name="UrlBox" PlaceholderText="Paste links, one per line, or drop them here" AcceptsReturn="True" MaxHeight="120" AutomationProperties.Name="Links"/>
                             <Button x:Name="PasteButton" Grid.Column="1" Content="Paste"/>
                         </Grid>
-                        <HyperlinkButton x:Name="InspectButton" Content="See available formats" Padding="0,2"/>
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <HyperlinkButton x:Name="ImportButton" Content="Import list from file…" Padding="0,2"/>
+                            <HyperlinkButton x:Name="InspectButton" Content="See available formats" Padding="0,2"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
                 <Expander x:Name="InspectCard" Header="Available formats and subtitles" Visibility="Collapsed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Auto">
                         <TextBlock x:Name="InspectText" FontFamily="Consolas" FontSize="12" IsTextSelectionEnabled="True"/>
                     </ScrollViewer>
+                </Expander>
+
+                <Expander x:Name="RecentCard" Header="Recent downloads" Visibility="Collapsed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <TextBlock x:Name="RecentText" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                 </Expander>
 
                 <Border Style="{StaticResource VnuCard}">

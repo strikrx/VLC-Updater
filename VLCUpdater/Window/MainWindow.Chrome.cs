@@ -26,7 +26,7 @@ public sealed partial class MainWindow
             try
             {
                 AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-                AppWindow.TitleBar.PreferredTheme = TitleBarTheme.Dark; // the app is always dark
+                AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
             }
             catch { /* older Windows 10: keep the standard caption buttons */ }
         }
@@ -62,19 +62,43 @@ public sealed partial class MainWindow
 
     private void ApplyBackdrop()
     {
-        // Mica needs Windows 11. Where the chosen material isn't available, stay solid black (never see-through).
+        // Where a material isn't available, stay solid (black or white, never see-through).
         SystemBackdrop = _state.Backdrop switch
         {
             "mica" when MicaController.IsSupported() => new MicaBackdrop(),
             "micaalt" when MicaController.IsSupported() => new MicaBackdrop { Kind = MicaKind.BaseAlt },
-            "acrylic" when DesktopAcrylicController.IsSupported() => new DesktopAcrylicBackdrop(),
+            "default" when DesktopAcrylicController.IsSupported() => new ThinAcrylic(),
             _ => null
         };
-        Root.Background = SystemBackdrop is null
-            ? (Brush)Microsoft.UI.Xaml.Application.Current.Resources["VnuWindowBackgroundBrush"]
-            : new SolidColorBrush(Colors.Transparent);
+        var dark = IsDark;
+        Root.Background = new SolidColorBrush(SystemBackdrop is not null ? Colors.Transparent : dark ? Colors.Black : Colors.White);
     }
-}
+
+    private bool IsDark => Root.ActualTheme == ElementTheme.Default
+        ? Microsoft.UI.Xaml.Application.Current.RequestedTheme == ApplicationTheme.Dark
+        : Root.ActualTheme == ElementTheme.Dark;
+
+    /// <summary>Acrylic in its thinner, more see-through form. Follows light and dark by itself.</summary>
+    private sealed partial class ThinAcrylic : SystemBackdrop
+    {
+        private DesktopAcrylicController? _c;
+
+        protected override void OnTargetConnected(Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop target, XamlRoot root)
+        {
+            base.OnTargetConnected(target, root);
+            _c = new() { Kind = DesktopAcrylicKind.Thin };
+            _c.SetSystemBackdropConfiguration(GetDefaultSystemBackdropConfiguration(target, root));
+            _c.AddSystemBackdropTarget(target);
+        }
+
+        protected override void OnTargetDisconnected(Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop target)
+        {
+            base.OnTargetDisconnected(target);
+            _c?.RemoveSystemBackdropTarget(target);
+            _c?.Dispose();
+            _c = null;
+        }
+    }
 
 /// <summary>Small comforts: keep the window on top, the check interval, "Reset everything" and "Stop skipping". Wiring is in MainWindow.xaml.cs.</summary>
 public sealed partial class MainWindow

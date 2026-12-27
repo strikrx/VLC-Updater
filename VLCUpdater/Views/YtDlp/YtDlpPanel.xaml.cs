@@ -18,6 +18,7 @@ public sealed partial class YtDlpPanel : UserControl
     public event EventHandler<DownloadRequest>? DownloadClicked;
     public event EventHandler? CancelClicked;
     public event EventHandler? InstallClicked;
+    public event EventHandler? ImportClicked;
     public event EventHandler? BrowseClicked;
     public event EventHandler<string>? OpenFolderClicked;
     public event EventHandler<DownloadRequest>? InspectClicked;
@@ -36,10 +37,31 @@ public sealed partial class YtDlpPanel : UserControl
                 page.Visibility = n == i ? Visibility.Visible : Visibility.Collapsed;
             }
         };
-        InspectButton.Click += (_, _) => { if (ValidUrl()) InspectClicked?.Invoke(this, Read()); };
+        InspectButton.Click += (_, _) => { if (ValidUrl()) InspectClicked?.Invoke(this, Read() with { Url = Links()[0] }); };
+        ImportButton.Click += (_, _) => ImportClicked?.Invoke(this, EventArgs.Empty);
+        UrlBox.TextChanged += (_, _) => DownloadButton.Content = Links().Length is > 1 and var n ? $"Download {n} links" : "Download";
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            if (e.DataView.Contains(StandardDataFormats.WebLink) || e.DataView.Contains(StandardDataFormats.Text))
+                e.AcceptedOperation = DataPackageOperation.Copy;
+        };
+        Drop += async (_, e) =>
+        {
+            try
+            {
+                var link = e.DataView.Contains(StandardDataFormats.WebLink)
+                    ? (await e.DataView.GetWebLinkAsync()).ToString() : await e.DataView.GetTextAsync();
+                AddLink(link);
+            }
+            catch { /* nothing usable was dropped */ }
+        };
+        var go = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Enter, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        go.Invoked += (_, e) => { e.Handled = true; if (DownloadButton.IsEnabled) Submit(); };
+        DownloadButton.KeyboardAccelerators.Add(go);
         PreviewButton.Click += (_, _) =>
         {
-            CommandBox.Text = YtDlp.Preview(Applicable(Read()));
+            CommandBox.Text = YtDlp.Preview(Applicable(Read() with { Url = Links().FirstOrDefault() ?? "" }));
             CommandBox.Visibility = Visibility.Visible;
         };
         InstallButton.Click += (_, _) => InstallClicked?.Invoke(this, EventArgs.Empty);
@@ -60,7 +82,7 @@ public sealed partial class YtDlpPanel : UserControl
             try
             {
                 var clip = Clipboard.GetContent();
-                if (clip.Contains(StandardDataFormats.Text)) UrlBox.Text = (await clip.GetTextAsync()).Trim();
+                if (clip.Contains(StandardDataFormats.Text)) AddLink(await clip.GetTextAsync());
             }
             catch { /* clipboard busy: nothing to paste */ }
         };
@@ -264,10 +286,36 @@ public sealed partial class YtDlpPanel : UserControl
         PercentText.Text = _running && percent is { } done ? $"{done:0}%" : "";
     }
 
+    private string[] Links() => UrlBox.Text.Split(['\r', '\n', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();
+
+    private void AddLink(string link) => UrlBox.Text = string.Join("\r", Links().Append(link.Trim()));
+
+    public void SetLinks(IEnumerable<string> links) => UrlBox.Text = string.Join("\r", links);
+
+    /// <summary>Adds the web links from a text file; other lines (notes, # comments) are skipped.</summary>
+    public void ImportLinks(IEnumerable<string> lines)
+    {
+        var found = lines.Select(l => l.Trim())
+            .Where(l => l.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || l.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        SetLinks(Links().Concat(found).Distinct());
+        SetProgress(0, found.Length > 0 ? $"Imported {found.Length} link(s)." : "No web links found in that file.");
+    }
+
+    private readonly List<string> _recent = [];
+
+    public void AddRecent(string file)
+    {
+        _recent.Insert(0, Path.GetFileName(file));
+        RecentText.Text = string.Join("\n", _recent.Take(10));
+        RecentCard.Visibility = Visibility.Visible;
+    }
+
     private bool ValidUrl()
     {
-        if (Uri.TryCreate(UrlBox.Text.Trim(), UriKind.Absolute, out var uri) &&
-            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)) return true;
+        var links = Links();
+        if (links.Length > 0 && links.All(l => Uri.TryCreate(l, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))) return true;
         SetProgress(0, Strings.DownloadBadUrl);
         return false;
     }
@@ -281,7 +329,7 @@ public sealed partial class YtDlpPanel : UserControl
             SetProgress(0, Strings.DownloadBadTime);
             return;
         }
-        DownloadClicked?.Invoke(this, Applicable(request));
+        DownloadClicked?.Invoke(this, Applicable(request) with { Url = string.Join('\n', Links()) });
     }
 
     private DownloadRequest Read()

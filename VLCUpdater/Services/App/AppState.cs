@@ -99,8 +99,9 @@ public sealed class AppState
     public bool Snow { get; set; } = true;
     /// <summary>#recache#: clear cached VLC installers once this updater version is running.</summary>
     public string? ClearCacheAtVersion { get; set; }
-    /// <summary>"black" (OLED, default), "mica", "micaalt" or "acrylic".</summary>
-    public string Backdrop { get; set; } = "black";
+    /// <summary>"default" (thin Acrylic), "alt" (black or white), "mica" or "micaalt".</summary>
+    public string Backdrop { get; set; } = "default";
+    public bool ExpertMode { get; set; }
 
     // ---- release tags ----
     public string? DataVersion { get; set; }

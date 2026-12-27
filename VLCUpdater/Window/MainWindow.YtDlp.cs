@@ -183,6 +183,17 @@ public sealed partial class MainWindow
         {
             if (Directory.Exists(folder)) Elevation.OpenAsUser(folder);
         };
+        YtDlpPage.ImportClicked += async (_, _) =>
+        {
+            try
+            {
+                var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(AppWindow.Id);
+                picker.FileTypeFilter.Add(".txt");
+                if (await picker.PickSingleFileAsync() is { } file)
+                    YtDlpPage.ImportLinks(await File.ReadAllLinesAsync(file.Path));
+            }
+            catch (Exception ex) { CrashLog.Write(ex); }
+        };
         YtDlpPage.BrowseClicked += async (_, _) =>
         {
             try
@@ -306,20 +317,50 @@ public sealed partial class MainWindow
             var exe = await Task.Run(YtDlp.Find);
             if (exe is null) { await RefreshYtDlpPageAsync(); YtDlpPage.SetProgress(0, Strings.YtDlpNotFound); return; }
 
-            var progress = new Progress<YtDlpProgress>(p =>
+            var links = request.Url.Split('\n');
+            var failed = new List<string>();
+            var log = new List<string>();
+            double percent = 100;
+            var text = "";
+            for (var i = 0; i < links.Length; i++)
             {
-                if (ReferenceEquals(_downloadCts, cts) && !cts.IsCancellationRequested) YtDlpPage.SetProgress(p.Percent, p.Detail);
-            });
-            var result = await YtDlp.DownloadAsync(exe, request, progress, cts.Token);
-            if (_closed) return;
+                var tag = links.Length > 1 ? $"{i + 1}/{links.Length}: " : "";
+                var current = i;
+                var progress = new Progress<YtDlpProgress>(p =>
+                {
+                    if (i == current && ReferenceEquals(_downloadCts, cts) && !cts.IsCancellationRequested)
+                        YtDlpPage.SetProgress(p.Percent, tag + p.Detail);
+                });
+                var result = await YtDlp.DownloadAsync(exe, request with { Url = links[i] }, progress, cts.Token);
+                if (_closed) return;
+                switch (result)
+                {
+                    case DownloadSaved saved:
+                        text = Strings.DownloadDone(saved.File, saved.Count);
+                        YtDlpPage.AddRecent(saved.File);
+                        break;
+                    case DownloadNothingNew:
+                        text = Strings.DownloadNothingNew;
+                        break;
+                    case DownloadError error:
+                        failed.Add(links[i]);
+                        text = error.Error ?? Strings.DownloadFailed;
+                        log.Add(links[i] + Environment.NewLine + error.Log);
+                        break;
+                }
+            }
             _downloadCts = null; // late progress reports must not overwrite the result
-
-            var (percent, text) = result switch
+            if (failed.Count > 0)
             {
-                DownloadSaved saved => (100.0, Strings.DownloadDone(saved.File, saved.Count)),
-                DownloadNothingNew => (100.0, Strings.DownloadNothingNew),
-                DownloadError failed => (0.0, failed.Error ?? Strings.DownloadFailed),
-            };
+                percent = 0;
+                if (links.Length > 1)
+                {
+                    text = $"{failed.Count} of {links.Length} links failed and are still in the box. {text}";
+                    YtDlpPage.SetLinks(failed);
+                }
+                if (_state.ExpertMode) YtDlpPage.ShowInspect(string.Join(Environment.NewLine + Environment.NewLine, log));
+            }
+
             YtDlpPage.SetRunning(false);
             YtDlpPage.SetProgress(percent, text);
             Builds.SetActivity(ActivityLog.Add("yt-dlp", text));

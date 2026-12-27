@@ -90,7 +90,7 @@ public sealed record DownloadSaved(string File, int Count) : DownloadResult;
 public sealed record DownloadNothingNew : DownloadResult;
 
 /// <param name="Error">yt-dlp's last ERROR line, or null if it printed none.</param>
-public sealed record DownloadError(string? Error) : DownloadResult;
+public sealed record DownloadError(string? Error, string Log = "") : DownloadResult;
 
 /// <summary>What one yt-dlp update or channel switch did.</summary>
 public closed record YtDlpResult;
@@ -313,6 +313,7 @@ public static partial class YtDlp
     public static async Task<DownloadResult> DownloadAsync(string exe, DownloadRequest request, IProgress<YtDlpProgress> progress, CancellationToken ct)
     {
         var info = StartInfo(exe);
+        var log = new Queue<string>();
         foreach (var arg in BuildArgs(request)) info.ArgumentList.Add(arg);
 
         info.KillOnParentExit = true; // no orphaned yt-dlp or FFmpeg if the app crashes
@@ -326,6 +327,7 @@ public static partial class YtDlp
             await foreach (var output in p.ReadAllLinesAsync(ct).ConfigureAwait(false))
             {
                 var line = output.Content;
+                if (!line.StartsWith("VNU", StringComparison.Ordinal)) { log.Enqueue(line); if (log.Count > 200) log.Dequeue(); }
                 var part = line.Split('|');
                 if (part[0] == "VNUP" && part.Length == 4)
                 {
@@ -347,7 +349,7 @@ public static partial class YtDlp
         ct.ThrowIfCancellationRequested();
 
         // 101: stopped on purpose by --max-downloads or --break-on-existing.
-        if (p.ExitCode is not (0 or 101)) return new DownloadError(error);
+        if (p.ExitCode is not (0 or 101)) return new DownloadError(error, string.Join(Environment.NewLine, log));
         return file is null ? new DownloadNothingNew() : new DownloadSaved(file, count);
     }
 

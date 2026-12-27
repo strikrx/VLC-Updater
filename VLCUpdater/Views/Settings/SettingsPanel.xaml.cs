@@ -40,7 +40,9 @@ public sealed partial class SettingsPanel : UserControl
     public event EventHandler? HighlightChanged;
     public event EventHandler<bool>? NoiseChanged;
     public event EventHandler<bool>? SnowChanged;
+    public void ShowSnow(bool on) => SnowRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     public event EventHandler? BackdropChanged;
+    public event EventHandler? ExpertChanged;
     public event EventHandler? SetupRequested;
     public event EventHandler? RebuildCacheRequested;
 
@@ -72,6 +74,12 @@ public sealed partial class SettingsPanel : UserControl
         {
             Save(s => s.AllowPreRelease = PreRow.IsOn);
             RecheckRequested?.Invoke(this, EventArgs.Empty); // changes which updater version counts as "newest"
+        };
+        ExpertRow.Toggled += (_, _) =>
+        {
+            Save(s => s.ExpertMode = ExpertRow.IsOn);
+            Strings.Expert = ExpertRow.IsOn;
+            ExpertChanged?.Invoke(this, EventArgs.Empty);
         };
         HighlightRow.Toggled += (_, _) =>
         {
@@ -109,9 +117,9 @@ public sealed partial class SettingsPanel : UserControl
         YtDlpGroup.IsFeatureOn = state.YtDlpEnabled;
         NoiseRow.IsOn = state.HideNoise;
         SnowRow.IsOn = state.Snow;
-        SnowRow.Visibility = Season.IsSnow ? Visibility.Visible : Visibility.Collapsed;
         PreRow.IsOn = state.AllowPreRelease;
         WhatsNewRow.IsOn = state.ShowWhatsNew;
+        ExpertRow.IsOn = state.ExpertMode;
         TopRow.IsOn = state.AlwaysOnTop;
         HighlightRow.IsOn = state.HighlightChanges;
         Admin.Load(Elevation.IsElevated, state.RemoveVlcShortcut);
@@ -166,10 +174,9 @@ public sealed partial class SettingsPanel : UserControl
     {
         BackdropPicker.Items.Clear();
         var mica = MicaController.IsSupported();
-        var acrylic = DesktopAcrylicController.IsSupported();
         foreach (var (key, name, ok) in new[]
                  {
-                     ("black", "Black (OLED)", true), ("mica", "Mica", mica), ("micaalt", "Mica Alt", mica), ("acrylic", "Acrylic", acrylic)
+                     ("default", "Default", true), ("alt", "Default Alt", true), ("mica", "Mica", mica), ("micaalt", "Mica Alt", mica)
                  })
             BackdropPicker.Items.Add(new ComboBoxItem { Content = ok ? name : name + " (not available on this PC)", Tag = key, IsEnabled = ok });
         var items = BackdropPicker.Items.OfType<ComboBoxItem>().ToList();

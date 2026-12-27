@@ -17,7 +17,7 @@
 
     <Color x:Key="VnuBrandColor">#FFFF8800</Color>
     <Color x:Key="VnuPhaseGoodColor">#FF6CCB5F</Color>
-    <Color x:Key="VnuPhaseWarnColor">#FFFCE100</Color>
+    <Color x:Key="VnuPhaseWarnColor">#FFC98A00</Color>
     <Color x:Key="VnuPhaseBadColor">#FFFF6B6B</Color>
 
     <!-- ═══ Brand ═══ -->

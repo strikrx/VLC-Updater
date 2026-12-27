@@ -24,7 +24,8 @@ public static class Strings
     public const string Checking = "Checking for updates\u2026";
     public const string CheckingDetail = "Contacting GitHub and artifacts.videolan.org";
     public const string CheckingVlc = "Checking for VLC updates\u2026";
-    public static string ChannelDetail(VlcArch a) => $"{a.Label()} nightly channel";
+    public static bool Expert;
+    public static string ChannelDetail(VlcArch a) => Expert ? $"{a.Label()} nightly channel on artifacts.videolan.org" : "Looking for a newer build";
     public const string FirstRun = "You're all set";
     public const string FirstRunDetail = "Your VLC is recorded as the latest nightly.";
     public const string FirstRunQuestion = "Is this the latest nightly?";
@@ -45,7 +46,7 @@ public static class Strings
     public static string CacheGenFailed(int code) => $"vlc-cache-gen exited with code {code}.";
     public const string CloseOtherFirst = "VLC Updater is already open. Close it first, then run it as administrator again.";
     public const string UpToDate = "VLC is up to date";
-    public static string UpToDateDetail(VlcArch a) => $"You're on the newest {a.Label()} nightly.";
+    public static string UpToDateDetail(VlcArch a) => Expert ? $"You're on the newest {a.Label()} nightly." : "You're on the newest nightly.";
     public const string UpdateAvailable = "Update available";
     public static string UpdateDetail(string? from, string to) => $"{from ?? "Not installed"}  \u2192  {to}";
     public const string SwitchBuild = "Switch VLC build?";

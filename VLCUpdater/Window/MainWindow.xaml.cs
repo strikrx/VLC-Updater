@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Title = AppConfig.AppName;
+        Strings.Expert = _state.ExpertMode;
         SetupWindow();
         ApplyAccent();
         ApplyBackdrop();
@@ -62,6 +63,8 @@ public sealed partial class MainWindow : Window
         Gate.PrimaryClicked += async (_, _) => await UpdateFromGateAsync();
         Gate.CloseClicked += (_, _) => Close();
         Settings.BackdropChanged += (_, _) => ApplyBackdrop();
+        Root.ActualThemeChanged += (_, _) => { ApplyBackdrop(); ApplySnow(); };
+        Settings.ExpertChanged += (_, _) => { if (_latest is { } l) Tiles.SetLatest(l); };
         Settings.SetupRequested += async (_, _) => { if (!_busy) await RunSetupAsync(); };
         if (DataReset.Happened) Notice.Message = Strings.DataWasReset;
         if (DataReset.Happened) Notice.IsOpen = true;

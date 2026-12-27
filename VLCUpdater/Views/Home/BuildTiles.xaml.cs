@@ -18,7 +18,7 @@ public sealed partial class BuildTiles : UserControl
     {
         if (latest is null) return;
         Latest.Value = latest.Folder;
-        Latest.Sub = Format.Join(Format.Pretty(latest.Folder), NoBreak(latest.Arch.Label()));
+        Latest.Sub = Format.Join(Format.Pretty(latest.Folder), Strings.Expert ? NoBreak(latest.Arch.Label()) : null);
     }
 
     private string _installedSub = "";

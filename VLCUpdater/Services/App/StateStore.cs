@@ -42,7 +42,7 @@ public static class StateStore
             state.History ??= new();
             state.ArchOverride ??= "auto";
             state.AccentColor ??= "system";
-            state.Backdrop ??= "black";
+            state.Backdrop = state.Backdrop switch { "black" => "alt", "acrylic" or null => "default", var other => other };
             return state;
         }
         catch { return null; }
