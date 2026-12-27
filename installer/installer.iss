@@ -4,7 +4,7 @@
 #ifndef MyAppVersion
   #define MyAppVersion "27.12"
 #endif
-; What people see and what the file is called (27.8-r2). MyAppVersion stays all numbers (27.8.0.2).
+; What people see and what the file is called (27.12-r2). MyAppVersion stays all numbers (27.8.0.2).
 #ifndef MyAppLabel
   #define MyAppLabel MyAppVersion
 #endif
