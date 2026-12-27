@@ -15,11 +15,42 @@ public sealed record SelfUpdateInfo(Version Version, string InstallerName, strin
     string Notes = "", string PageUrl = "", string Tag = "", DateTimeOffset? PublishedAt = null, long SizeBytes = 0,
     ReleaseFlags Flags = ReleaseFlags.None);
 
-/// <param name="Update">The newest release above this build, or null.</param>
-/// <param name="Required">Highest newer release marked forced, or null.</param>
+/// <summary>What the releases above this build ask for. Closed, so callers have to handle every case.</summary>
+public closed record UpdateOffer
+{
+    /// <summary>The release that can be downloaded or opened, if there is one.</summary>
+    public SelfUpdateInfo? Release => this switch
+    {
+        NoUpdate => null,
+        OptionalUpdate optional => optional.Info,
+        ForcedUpdate forced => forced.Info,
+    };
+
+    /// <summary>Saves (or lifts) the forced-release requirement. The state.json fields are unchanged.</summary>
+    public void SaveRequirement(AppState state) =>
+        (state.RequiredVersion, state.RequiredManual, state.RequiredReset) = this switch
+        {
+            ForcedUpdate forced => (forced.Version.ToString(), forced.Manual, forced.Reset),
+            NoUpdate or OptionalUpdate => ((string?)null, false, false),
+        };
+}
+
+/// <summary>Nothing newer for this PC.</summary>
+public sealed record NoUpdate : UpdateOffer;
+
+/// <summary>A newer release the user may take or leave.</summary>
+public sealed record OptionalUpdate(SelfUpdateInfo Info) : UpdateOffer;
+
+/// <param name="Version">Highest newer release marked forced.</param>
+/// <param name="Info">The release to install, or null if none has a usable download.</param>
+/// <param name="Manual">True when the app can't install it itself.</param>
+/// <param name="Reset">A newer release is marked #clear#.</param>
+public sealed record ForcedUpdate(Version Version, SelfUpdateInfo? Info, bool Manual, bool Reset) : UpdateOffer;
+
+/// <param name="Offer">What is newer than this build.</param>
 /// <param name="ResetDue">A release between the last data reset and this build was marked #clear#.</param>
-public sealed record UpdateCheck(SelfUpdateInfo? Update, Version? Required = null, bool RequiredManual = false, bool ResetDue = false,
-    bool RequiredReset = false, bool RecacheDue = false);
+/// <param name="RecacheDue">Same, for #recache#.</param>
+public sealed record UpdateCheck(UpdateOffer Offer, bool ResetDue = false, bool RecacheDue = false);
 
 /// <summary>
 /// Updates this app from its own GitHub Releases. Each release carries one setup per CPU type plus a
@@ -72,7 +103,7 @@ public static class SelfUpdater
 
         if (!GitHubBudget.TryTake(out var retryAt)) throw new RateLimitedException(retryAt);
         using var resp = await Net.Http.SendAsync(req, ct).ConfigureAwait(false);
-        if (resp.StatusCode == HttpStatusCode.NotFound) return new UpdateCheck(null); // no releases yet
+        if (resp.StatusCode == HttpStatusCode.NotFound) return new UpdateCheck(new NoUpdate()); // no releases yet
         if (IsRateLimited(resp)) throw new RateLimitedException(ResetAt(resp));
         resp.EnsureSuccessStatusCode();
 
@@ -107,7 +138,13 @@ public static class SelfUpdater
             update = await ReadReleaseAsync(x.Release, x.Version!, flags, ct).ConfigureAwait(false);
             if (update is not null) break; // else try the next newest (e.g. ARM64 setup missing)
         }
-        return new UpdateCheck(update, required, manual, resetDue, flags.HasFlag(ReleaseFlags.Clear), recacheDue);
+        UpdateOffer offer = (required, update) switch
+        {
+            ({ } version, _) => new ForcedUpdate(version, update, manual || update is null, flags.HasFlag(ReleaseFlags.Clear)),
+            (null, { } info) => new OptionalUpdate(info),
+            (null, null) => new NoUpdate(),
+        };
+        return new UpdateCheck(offer, resetDue, recacheDue);
     }
 
     /// <summary>True when the release has a download for this CPU: the setup, or the zip for a portable copy.</summary>

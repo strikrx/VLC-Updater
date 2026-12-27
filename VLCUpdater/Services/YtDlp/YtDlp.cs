@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Text;
@@ -78,17 +79,31 @@ public sealed record DownloadRequest
 
 public sealed record YtDlpProgress(double? Percent, string Detail);
 
-public sealed record DownloadResult(bool Ok, string? File, int Count, string? Error);
+/// <summary>How one download ended. A cancelled one throws instead.</summary>
+public closed record DownloadResult;
 
-/// <summary>What one yt-dlp update or channel switch did. Channel/Version are null when yt-dlp didn't say.</summary>
-public sealed record YtDlpResult(bool Ok, bool Changed, string? From, string? Version, string? Channel, string? Error);
+/// <param name="File">The last file written.</param>
+/// <param name="Count">How many files were written.</param>
+public sealed record DownloadSaved(string File, int Count) : DownloadResult;
+
+/// <summary>yt-dlp finished, but wrote no new video or audio file.</summary>
+public sealed record DownloadNothingNew : DownloadResult;
+
+/// <param name="Error">yt-dlp's last ERROR line, or null if it printed none.</param>
+public sealed record DownloadError(string? Error) : DownloadResult;
+
+/// <summary>What one yt-dlp update or channel switch did.</summary>
+public closed record YtDlpResult;
+
+/// <param name="Changed">False = it was already up to date.</param>
+/// <param name="Channel">Null when yt-dlp didn't say.</param>
+public sealed record YtDlpSucceeded(bool Changed, string Version, string? Channel) : YtDlpResult;
+
+public sealed record YtDlpFailed(string Error) : YtDlpResult;
 
 /// <summary>Finds and runs yt-dlp, and reads each channel's newest release from GitHub. No UI.</summary>
 public static partial class YtDlp
 {
-    [GeneratedRegex(@"Current version: (\S+)")]
-    private static partial Regex CurrentRegex();
-
     [GeneratedRegex(@"Updated yt-dlp to (\S+)")]
     private static partial Regex UpdatedRegex();
 
@@ -104,6 +119,15 @@ public static partial class YtDlp
     [GeneratedRegex(@"^(stable|nightly|master)@")]
     private static partial Regex ChannelRegex();
 
+    private static readonly ImmutableArray<EnvironmentVariableTarget> PathScopes =
+        [EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine];
+
+    /// <summary>Every folder on this process's, the user's and the machine's PATH, in that order.</summary>
+    private static IEnumerable<string> PathFolders() => PathScopes
+        .SelectMany(scope => (Environment.GetEnvironmentVariable("PATH", scope) ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Select(dir => dir.Trim('"'));
+
     /// <summary>
     /// Full path of yt-dlp on PATH, or null. The user and machine PATH are read again, so an app started by an installer
     /// with an old environment doesn't report "not installed" (which would stop the checks for two months).
@@ -113,16 +137,11 @@ public static partial class YtDlp
     /// <summary>Full path of a program on PATH (yt-dlp, ffmpeg, winget), or null.</summary>
     public static string? FindTool(string name)
     {
-        foreach (var scope in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
+        foreach (var folder in PathFolders())
         {
-            var path = Environment.GetEnvironmentVariable("PATH", scope) ?? "";
-            foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var folder = dir.Trim('"');
-                if (!Path.IsPathFullyQualified(folder)) continue; // never the current folder
-                var exe = Path.Combine(folder, name);
-                if (File.Exists(exe)) return exe;
-            }
+            if (!Path.IsPathFullyQualified(folder)) continue; // never the current folder
+            var exe = Path.Combine(folder, name);
+            if (File.Exists(exe)) return exe;
         }
         return null;
     }
@@ -272,15 +291,22 @@ public static partial class YtDlp
         args.AddRange((string[])["--", r.Url]);
         foreach (var arg in args) info.ArgumentList.Add(arg);
 
+        info.KillOnParentExit = true; // nothing worth finishing if the app dies
+
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(AppConfig.YtDlpUpdateSeconds));
+        limit.CancelAfter(AppConfig.YtDlpUpdateTimeout);
         using var p = Process.Start(info)!;
-        using var stop = limit.Token.Register(() => { try { p.Kill(entireProcessTree: true); } catch { } });
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEndAsync();
-        await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-        limit.Token.ThrowIfCancellationRequested();
-        return (await output.ConfigureAwait(false) + "\n" + await error.ConfigureAwait(false)).Trim();
+        try
+        {
+            var (output, error) = await p.ReadAllTextAsync(limit.Token).ConfigureAwait(false);
+            await p.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+            return (output + "\n" + error).Trim();
+        }
+        catch (OperationCanceledException)
+        {
+            KillTree(p);
+            throw;
+        }
     }
 
     /// <summary>Runs one download and reports progress until it finishes or is cancelled.</summary>
@@ -289,15 +315,17 @@ public static partial class YtDlp
         var info = StartInfo(exe);
         foreach (var arg in BuildArgs(request)) info.ArgumentList.Add(arg);
 
+        info.KillOnParentExit = true; // no orphaned yt-dlp or FFmpeg if the app crashes
+
         using var p = Process.Start(info)!;
-        using var stop = ct.Register(() => { try { p.Kill(entireProcessTree: true); } catch { } });
         string? file = null, error = null;
         var count = 0;
-
-        async Task ReadAsync(StreamReader reader)
+        try
         {
-            while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+            // Both pipes, one consumer: no deadlock, and no two readers updating the same variables.
+            await foreach (var output in p.ReadAllLinesAsync(ct).ConfigureAwait(false))
             {
+                var line = output.Content;
                 var part = line.Split('|');
                 if (part[0] == "VNUP" && part.Length == 4)
                 {
@@ -306,16 +334,26 @@ public static partial class YtDlp
                     progress.Report(new(percent, Strings.DownloadRate(part[2].Trim(), part[3].Trim())));
                 }
                 else if (part[0] == "VNUW") progress.Report(new(null, Strings.DownloadProcessing));
-                else if (line.StartsWith("VNUF|")) { file = line[5..]; count++; }
-                else if (line.StartsWith("ERROR:")) error = line;
+                else if (line.StartsWith("VNUF|", StringComparison.Ordinal)) { file = line[5..]; count++; }
+                else if (line.StartsWith("ERROR:", StringComparison.Ordinal)) error = line;
             }
+            await p.WaitForExitAsync(ct).ConfigureAwait(false);
         }
-
-        await Task.WhenAll(ReadAsync(p.StandardOutput), ReadAsync(p.StandardError)).ConfigureAwait(false);
-        await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        catch (OperationCanceledException)
+        {
+            KillTree(p); // yt-dlp starts FFmpeg: take the whole tree down
+            throw;
+        }
         ct.ThrowIfCancellationRequested();
+
         // 101: stopped on purpose by --max-downloads or --break-on-existing.
-        return new(p.ExitCode is 0 or 101, file, count, error);
+        if (p.ExitCode is not (0 or 101)) return new DownloadError(error);
+        return file is null ? new DownloadNothingNew() : new DownloadSaved(file, count);
+    }
+
+    private static void KillTree(Process p)
+    {
+        try { p.Kill(entireProcessTree: true); } catch { /* already gone */ }
     }
 
     /// <summary>
@@ -328,10 +366,7 @@ public static partial class YtDlp
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        var paths = new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }
-            .SelectMany(scope => (Environment.GetEnvironmentVariable("PATH", scope) ?? "")
-                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .Select(dir => dir.Trim('"'))
+        var paths = PathFolders()
             .Where(dir => dir.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase);
         info.Environment["PATH"] = string.Join(Path.PathSeparator, paths);
@@ -339,19 +374,19 @@ public static partial class YtDlp
     }
 
     /// <summary>"yt-dlp -U": stays on whatever channel is installed.</summary>
-    public static Task<YtDlpResult> UpdateAsync(string exe) => ApplyAsync(exe, "-U");
+    public static Task<YtDlpResult> UpdateAsync(string exe) => ApplyAsync(exe, ["-U"]);
 
     /// <summary>Moves to the newest build of another channel.</summary>
-    public static Task<YtDlpResult> SwitchAsync(string exe, string channel) => ApplyAsync(exe, $"--update-to {channel}@latest");
+    public static Task<YtDlpResult> SwitchAsync(string exe, string channel) => ApplyAsync(exe, ["--update-to", $"{channel}@latest"]);
 
     /// <summary>The installed version as "channel@version" (or just the version), from the verbose header.</summary>
     public static async Task<(string? Version, string? Channel)> CurrentAsync(string exe)
     {
-        var verbose = await RunAsync(exe, "--ignore-config -v", AppConfig.YtDlpQuerySeconds);
+        var verbose = await RunAsync(exe, ["--ignore-config", "-v"], AppConfig.YtDlpQueryTimeout);
         var m = HeaderRegex().Match(verbose?.Out ?? "");
         if (m.Success) return (m.Groups[1].Value, ChannelOf(m.Groups[1].Value));
 
-        var plain = await RunAsync(exe, "--ignore-config --version", AppConfig.YtDlpQuerySeconds);
+        var plain = await RunAsync(exe, ["--ignore-config", "--version"], AppConfig.YtDlpQueryTimeout);
         return (plain is { Code: 0 } r ? r.Out.Trim() : null, null);
     }
 
@@ -369,28 +404,25 @@ public static partial class YtDlp
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return (c.Name, (string?)null); }
         })).ConfigureAwait(false);
 
-    private static async Task<YtDlpResult> ApplyAsync(string exe, string args)
-    {
-        var run = await RunAsync(exe, args, AppConfig.YtDlpUpdateSeconds);
-        if (run is not { } r) return new(false, false, null, null, null, Strings.YtDlpTimedOut);
-        return Parse(r.Out);
-    }
+    private static async Task<YtDlpResult> ApplyAsync(string exe, string[] args) =>
+        await RunAsync(exe, args, AppConfig.YtDlpUpdateTimeout) is { } run
+            ? Parse(run.Out)
+            : new YtDlpFailed(Strings.YtDlpTimedOut);
 
     /// <summary>Reads what yt-dlp printed. The text decides, not the exit code, which differs between versions.</summary>
     public static YtDlpResult Parse(string output)
     {
         static string? Group(Match m) => m.Success ? m.Groups[1].Value : null;
 
-        var from = Group(CurrentRegex().Match(output));
         if (Group(UpdatedRegex().Match(output)) is { } to)
-            return new(true, true, from, to, ChannelOf(to), null);
+            return new YtDlpSucceeded(true, to, ChannelOf(to));
         if (Group(UpToDateRegex().Match(output)) is { } same)
-            return new(true, false, from, same, ChannelOf(same), null);
+            return new YtDlpSucceeded(false, same, ChannelOf(same));
 
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var error = lines.LastOrDefault(l => l.StartsWith("ERROR:")) ?? lines.LastOrDefault() ?? Strings.YtDlpNoOutput;
-        if (RefusedRegex().IsMatch(error)) error = Strings.YtDlpRefused;
-        return new(false, false, from, from, from is null ? null : ChannelOf(from), error);
+        var error = lines.LastOrDefault(l => l.StartsWith("ERROR:", StringComparison.Ordinal))
+                    ?? lines.LastOrDefault() ?? Strings.YtDlpNoOutput;
+        return new YtDlpFailed(RefusedRegex().IsMatch(error) ? Strings.YtDlpRefused : error);
     }
 
     private static string? ChannelOf(string version)
@@ -399,8 +431,11 @@ public static partial class YtDlp
         return m.Success ? m.Groups[1].Value : null;
     }
 
-    /// <summary>Null when it took too long. Closing the window doesn't kill it: stopping an update halfway helps nobody.</summary>
-    private static async Task<(int Code, string Out)?> RunAsync(string exe, string args, int seconds)
+    /// <summary>
+    /// Null when it took too long. Closing the window doesn't kill it (so no KillOnParentExit and no caller token):
+    /// stopping an update halfway helps nobody.
+    /// </summary>
+    private static async Task<(int Code, string Out)?> RunAsync(string exe, string[] args, TimeSpan timeout)
     {
         var info = new ProcessStartInfo(exe, args)
         {
@@ -408,16 +443,18 @@ public static partial class YtDlp
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         using var p = Process.Start(info)!;
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEndAsync();
-        try { await p.WaitForExitAsync(limit.Token).ConfigureAwait(false); }
+        using var limit = new CancellationTokenSource(timeout);
+        try
+        {
+            var (output, error) = await p.ReadAllTextAsync(limit.Token).ConfigureAwait(false);
+            await p.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+            return (p.ExitCode, output + "\n" + error);
+        }
         catch (OperationCanceledException)
         {
-            try { p.Kill(entireProcessTree: true); } catch { }
+            KillTree(p);
             return null;
         }
-        return (p.ExitCode, await output.ConfigureAwait(false) + "\n" + await error.ConfigureAwait(false));
     }
 }
 

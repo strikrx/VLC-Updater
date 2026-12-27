@@ -25,14 +25,14 @@ public static class VlcProcess
     /// </summary>
     public static async Task<bool> StartsCleanlyAsync(string exe, CancellationToken ct)
     {
-        var info = new ProcessStartInfo(exe) { UseShellExecute = false };
+        var info = new ProcessStartInfo(exe) { UseShellExecute = false, KillOnParentExit = true };
         foreach (var arg in new[] { "-I", "dummy", "--ignore-config", "--no-one-instance", "vlc://quit" })
             info.ArgumentList.Add(arg);
         try
         {
             using var p = Process.Start(info)!;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(AppConfig.VlcStartTestSeconds));
+            limit.CancelAfter(AppConfig.VlcStartTestTimeout);
             try { await p.WaitForExitAsync(limit.Token); }
             catch (OperationCanceledException)
             {
@@ -71,9 +71,9 @@ public static class VlcProcess
     public static void Kill() => ForEach(p => p.Kill(entireProcessTree: true));
 
     /// <summary>Waits until VLC has exited or the polls run out. Returns true if it is gone.</summary>
-    public static async Task<bool> WaitForExitAsync(int polls, int delayMs, CancellationToken ct)
+    public static async Task<bool> WaitForExitAsync(int polls, TimeSpan interval, CancellationToken ct)
     {
-        for (var i = 0; i < polls && IsRunning(); i++) await Task.Delay(delayMs, ct);
+        for (var i = 0; i < polls && IsRunning(); i++) await Task.Delay(interval, ct);
         return !IsRunning();
     }
 
@@ -130,11 +130,11 @@ public static class VlcSetup
             if (now.Complete && now != before)
             {
                 // The plugin cache is written last. Without it (cache tool hung) a silent install needs a longer wait.
-                if (now.PluginCache >= since && quiet.Elapsed.TotalSeconds >= AppConfig.InstallSettledSeconds) return 0;
-                if (silent && quiet.Elapsed.TotalSeconds >= AppConfig.InstallStalledSeconds) return 0;
+                if (now.PluginCache >= since && quiet.Elapsed >= AppConfig.InstallSettledDelay) return 0;
+                if (silent && quiet.Elapsed >= AppConfig.InstallStalledDelay) return 0;
             }
-            if (silent && running.Elapsed.TotalMinutes >= AppConfig.InstallMaxMinutes)
-                throw new TimeoutException(Strings.InstallerStuck(AppConfig.InstallMaxMinutes));
+            if (silent && running.Elapsed >= AppConfig.InstallMaxDuration)
+                throw new TimeoutException(Strings.InstallerStuck((int)AppConfig.InstallMaxDuration.TotalMinutes));
         }
         return setup.ExitCode;
     }

@@ -166,9 +166,14 @@ public sealed partial class MainWindow : Window
 
             // Opened by the notification's "Update now" button: go straight on to the install (it still asks about
             // closing VLC, and never changes CPU type without asking).
-            if (LaunchIntent.Current.Kind == IntentKind.Update && _pending is { } waiting && !_pendingIsSwitch)
+            var updateNow = LaunchIntent.Current switch
+            {
+                LaunchIntent.Update => true,
+                LaunchIntent.None or LaunchIntent.Open or LaunchIntent.Skip or LaunchIntent.Snooze => false,
+            };
+            if (updateNow && _pending is { } waiting && !_pendingIsSwitch)
                 await RunGuardedAsync(() => InstallBuildAsync(waiting));
-            LaunchIntent.Current = LaunchIntent.None;
+            LaunchIntent.Current = new LaunchIntent.None();
         };
     }
 

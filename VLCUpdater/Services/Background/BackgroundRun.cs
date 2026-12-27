@@ -1,7 +1,19 @@
 namespace VLCUpdater.Services;
 
-/// <summary>What one headless run found. <paramref name="Summary"/> is the short line shown in Settings and the activity log.</summary>
-public sealed record BackgroundResult(bool Newer, string? Folder, bool PreDownloaded, string Summary);
+/// <summary>How one headless run ended. <paramref name="Summary"/> is the short line shown in Settings and the activity log.</summary>
+public closed record BackgroundResult(string Summary);
+
+/// <summary>The option is off, so nothing was checked.</summary>
+public sealed record BackgroundSkipped(string Summary) : BackgroundResult(Summary);
+
+/// <summary>Checked, nothing new to report.</summary>
+public sealed record BackgroundQuiet(string Summary) : BackgroundResult(Summary);
+
+/// <summary>A newer nightly or updater exists.</summary>
+public sealed record BackgroundNews(string Summary) : BackgroundResult(Summary);
+
+/// <summary>The check itself failed.</summary>
+public sealed record BackgroundFailure(string Summary) : BackgroundResult(Summary);
 
 /// <summary>
 /// The headless run behind the optional background check: what the scheduled task starts with --background-check,
@@ -25,7 +37,7 @@ public static class BackgroundRun
         if (!state.BackgroundCheck)
         {
             BackgroundCheck.Disable();
-            return new BackgroundResult(false, null, false, Strings.BackgroundOff);
+            return new BackgroundSkipped(Strings.BackgroundOff);
         }
 
         BackgroundResult result;
@@ -39,7 +51,7 @@ public static class BackgroundRun
         }
         catch (Exception ex)
         {
-            result = new BackgroundResult(false, null, false, Strings.BackgroundFailed(ex.Message));
+            result = new BackgroundFailure(Strings.BackgroundFailed(ex.Message));
         }
 
         Record(result, notify);
@@ -54,13 +66,18 @@ public static class BackgroundRun
             var check = await SelfUpdater.CheckAsync(state.AllowPreRelease, DataReset.DataVersion(state), ct).ConfigureAwait(false);
             // "Once checked for": a forced release is remembered even if only the background run saw it.
             var saved = StateStore.Load();
-            saved.RequiredVersion = check.Required?.ToString();
-            saved.RequiredManual = check.Required is not null && (check.RequiredManual || check.Update is null);
-            saved.RequiredReset = check.Required is not null && check.RequiredReset;
+            check.Offer.SaveRequirement(saved);
             StateStore.Save(saved);
 
-            var self = check.Update;
-            if (self is { InstallerUrl.Length: > 0 } && (check.Required is not null || ((state.AutoUpdateSelf && !state.IsAutoUpdatePaused()) || self.Flags.HasFlag(ReleaseFlags.Security))))
+            var self = check.Offer.Release;
+            var prefetch = check.Offer switch
+            {
+                ForcedUpdate => true,
+                OptionalUpdate optional => (state.AutoUpdateSelf && !state.IsAutoUpdatePaused())
+                                           || optional.Info.Flags.HasFlag(ReleaseFlags.Security),
+                NoUpdate => false,
+            };
+            if (prefetch && self is { InstallerUrl.Length: > 0 })
                 await SelfUpdater.PrefetchAsync(self, ct).ConfigureAwait(false);
             return self;
         }
@@ -71,8 +88,9 @@ public static class BackgroundRun
     private static async Task<BackgroundResult> UpdaterOnlyAsync(Task<SelfUpdateInfo?> selfTask)
     {
         var self = await selfTask.ConfigureAwait(false);
-        return new BackgroundResult(self is not null, null, false,
-            self is null ? Strings.BackgroundNoVlc : Strings.BackgroundUpdaterOnly(self.Version));
+        return self is null
+            ? new BackgroundQuiet(Strings.BackgroundNoVlc)
+            : new BackgroundNews(Strings.BackgroundUpdaterOnly(self.Version));
     }
 
     private static async Task<BackgroundResult> CheckAsync(AppState state, bool notify, CancellationToken ct)
@@ -94,7 +112,10 @@ public static class BackgroundRun
         var self = await selfTask.ConfigureAwait(false);
 
         if (string.CompareOrdinal(state.InstalledBuild, latest.Folder) >= 0)
-            return new BackgroundResult(self is not null, null, false, Strings.BackgroundUpToDate(latest.Folder));
+        {
+            var current = Strings.BackgroundUpToDate(latest.Folder);
+            return self is null ? new BackgroundQuiet(current) : new BackgroundNews(current);
+        }
 
         // A newer nightly exists. With automatic installs on (and not paused) fetch it now, so "Update now" is
         // instant. Never a skipped build, and never anything else.
@@ -117,7 +138,7 @@ public static class BackgroundRun
             : self is not null
                 ? Strings.BackgroundBothReady(latest.Folder, self.Version)
                 : Strings.BackgroundNewNightly(latest.Folder, preCached);
-        return new BackgroundResult(true, latest.Folder, preCached, summary);
+        return new BackgroundNews(summary);
     }
 
     /// <summary>

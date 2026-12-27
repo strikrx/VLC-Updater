@@ -134,6 +134,7 @@ public static class AppConfig
     public static readonly TimeSpan BackgroundTaskTimeout = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan BackgroundSnooze = TimeSpan.FromHours(24);
     public static readonly TimeSpan BackgroundJitter = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan ScheduledTaskCommandTimeout = TimeSpan.FromSeconds(20); // one schtasks.exe call
 
     // ---- administrator tools ----
     public const string VlcShortcutName = "VLC media player.lnk";
@@ -295,6 +296,7 @@ public static class AppConfig
         RequirePositive(BackgroundSnooze, nameof(BackgroundSnooze));
         RequirePositive(BackgroundJitter, nameof(BackgroundJitter));
         RequirePositive(PluginCacheTimeout, nameof(PluginCacheTimeout));
+        RequirePositive(ScheduledTaskCommandTimeout, nameof(ScheduledTaskCommandTimeout));
 
         Require(InstallSettledDelay < InstallStalledDelay && InstallStalledDelay < InstallMaxDuration,
             $"Install durations must satisfy {nameof(InstallSettledDelay)} < {nameof(InstallStalledDelay)} < {nameof(InstallMaxDuration)}.");

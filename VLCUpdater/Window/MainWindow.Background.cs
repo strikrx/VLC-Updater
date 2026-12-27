@@ -109,6 +109,11 @@ public sealed partial class MainWindow
         _state.BackgroundSnoozeUntil = fresh.BackgroundSnoozeUntil;
         Settings.SetBackgroundStatus(BackgroundCheck.Describe(_state));
         Builds.SetActivity(ActivityLog.Load());
-        Status.Set(Strings.BackgroundCheckDone, result.Summary, Phase.Good);
+        var phase = result switch
+        {
+            BackgroundQuiet or BackgroundNews or BackgroundSkipped => Phase.Good,
+            BackgroundFailure => Phase.Warn,
+        };
+        Status.Set(Strings.BackgroundCheckDone, result.Summary, phase);
     }
 }

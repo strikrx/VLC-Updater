@@ -45,16 +45,14 @@ public sealed partial class MainWindow
             _state.ResetAtVersion = null; // forgets an install that never happened
         }
 
-        _selfUpdate = check.Update;
-        _state.RequiredVersion = check.Required?.ToString();
-        _state.RequiredManual = check.Required is not null && (check.RequiredManual || check.Update is null);
-        _state.RequiredReset = check.Required is not null && check.RequiredReset;
+        _selfUpdate = check.Offer.Release;
+        check.Offer.SaveRequirement(_state);
         StateStore.Save(_state);
 
         if (RefreshGate())
         {
             // A required update ignores "Keep this updater up to date" and "Later".
-            if (installed && !_state.RequiredManual && check.Update is { } must)
+            if (installed && !_state.RequiredManual && check.Offer.Release is { } must)
             {
                 if (ForcedInstall.JustTried(_state, must.Version, DateTime.Now)) Gate.ShowError(Strings.RequiredDidNotFinish);
                 else await InstallRequiredAsync(must);
@@ -62,7 +60,7 @@ public sealed partial class MainWindow
             return true;
         }
 
-        if (check.Update is not { } info) return false;
+        if (check.Offer.Release is not { } info) return false;
 
         var canInstall = installed && !info.Flags.HasFlag(ReleaseFlags.Manual);
         var later = _state.SelfUpdateLaterVersion == info.Version.ToString()

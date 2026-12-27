@@ -54,8 +54,11 @@ public static class Format
 /// <summary>Timing around VideoLAN's daily publish.</summary>
 public static class Nightly
 {
-    private static DateTime Next(TimeSpan at, DateTime utcNow) =>
-        utcNow.Date + at > utcNow ? utcNow.Date + at : utcNow.Date.AddDays(1) + at;
+    private static DateTime Next(TimeOnly at, DateTime utcNow)
+    {
+        var today = utcNow.Date + at.ToTimeSpan();
+        return today > utcNow ? today : today.AddDays(1);
+    }
 
     public static DateTime ExpectedLocal() => Next(AppConfig.NightlyPublishUtc, DateTime.UtcNow).ToLocalTime();
 

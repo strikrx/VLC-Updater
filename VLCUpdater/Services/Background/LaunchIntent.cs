@@ -2,8 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace VLCUpdater.Services;
 
-public enum IntentKind { None, Open, Update, Skip, Snooze }
-
 /// <summary>
 /// What a notification button asked for. The toast's buttons start this exe with a link like
 /// "vlcupdater:update", "vlcupdater:skip?build=20261021-0426" or
@@ -11,15 +9,21 @@ public enum IntentKind { None, Open, Update, Skip, Snooze }
 /// Anything can open such a link, so it is treated as untrusted: only the known actions are accepted, and the build
 /// name must look exactly like a nightly folder. "Update" does nothing that opening the app wouldn't do anyway
 /// (same checks, same verified installer, same prompts).
+/// A closed hierarchy, so a switch over it has to handle every action.
 /// </summary>
-public sealed record LaunchIntent(IntentKind Kind, string? Build = null)
+public closed record LaunchIntent
 {
-    public static readonly LaunchIntent None = new(IntentKind.None);
+    public sealed record None : LaunchIntent;
+    public sealed record Open : LaunchIntent;
+    public sealed record Update : LaunchIntent;
+    public sealed record Skip(string Build) : LaunchIntent;
+    public sealed record Snooze(string Build) : LaunchIntent;
 
     /// <summary>Set once by App at startup; MainWindow reads it.</summary>
-    public static LaunchIntent Current { get; set; } = None;
+    public static LaunchIntent Current { get; set; } = new None();
 
-    private static readonly Regex BuildName = new(@"^\d{8}-\d{4}$", RegexOptions.Compiled);
+    // ASCII digits only, and \z rather than $ (which also matches before a trailing newline).
+    private static readonly Regex BuildName = new(@"^[0-9]{8}-[0-9]{4}\z", RegexOptions.Compiled);
 
     public static LaunchIntent Parse(IEnumerable<string> args)
     {
@@ -35,14 +39,13 @@ public sealed record LaunchIntent(IntentKind Kind, string? Build = null)
 
             return action switch
             {
-                "update" => new LaunchIntent(IntentKind.Update),
-                "skip" when build is not null && BuildName.IsMatch(build) => new LaunchIntent(IntentKind.Skip, build),
-                "snooze" when build is not null && BuildName.IsMatch(build) => new LaunchIntent(IntentKind.Snooze, build),
-                "open" => new LaunchIntent(IntentKind.Open),
-                _ => new LaunchIntent(IntentKind.Open) // unknown link: just open the app, do nothing else
+                "update" => new Update(),
+                "skip" when build is not null && BuildName.IsMatch(build) => new Skip(build),
+                "snooze" when build is not null && BuildName.IsMatch(build) => new Snooze(build),
+                _ => new Open() // "open", or an unknown or malformed link: just open the app, do nothing else
             };
         }
-        return None;
+        return new None();
     }
 
     private static string? QueryValue(string query, string key)

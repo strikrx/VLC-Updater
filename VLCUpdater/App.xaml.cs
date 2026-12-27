@@ -14,6 +14,9 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+#if DEBUG
+        AppConfig.Validate(); // a bad constant fails here, not halfway through an install
+#endif
 
         // Keep the window alive for runtime UI errors, but don't swallow startup crashes into a windowless process.
         UnhandledException += (_, e) =>
@@ -42,35 +45,26 @@ public partial class App : Application
         // A notification button: ":update", ":skip?build=..." or ":snooze?build=..." (see LaunchIntent.cs).
         // With no window open, the two quiet ones are recorded and the app exits.
         var intent = LaunchIntent.Parse(commandLineArgs);
-        if (intent.Build is { } build && !SingleInstance.IsRunning())
+        Action? quiet = intent switch
         {
-            var handled = true;
+            LaunchIntent.Skip skip => () => LaunchIntent.ApplySkip(skip.Build),
+            LaunchIntent.Snooze snooze => () => LaunchIntent.ApplySnooze(snooze.Build),
+            LaunchIntent.None or LaunchIntent.Open or LaunchIntent.Update => null,
+        };
+        if (quiet is not null && !SingleInstance.IsRunning())
+        {
             try
             {
-                switch (intent.Kind)
-                {
-                    case IntentKind.Skip:
-                        LaunchIntent.ApplySkip(build);
-                        break;
-                    case IntentKind.Snooze:
-                        LaunchIntent.ApplySnooze(build);
-                        break;
-                    default:
-                        handled = false;
-                        break;
-                }
+                quiet();
             }
             catch (Exception ex)
             {
                 CrashLog.Write(ex);
             }
 
-            if (handled)
-            {
-                // Application.Exit() is a no-op in WinUI 3 before any window is opened.
-                Environment.Exit(0);
-                return;
-            }
+            // Application.Exit() is a no-op in WinUI 3 before any window is opened.
+            Environment.Exit(0);
+            return;
         }
 
         LaunchIntent.Current = intent;
@@ -94,7 +88,7 @@ public partial class App : Application
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(AppConfig.BackgroundMaxMinutes));
+            using var cts = new CancellationTokenSource(AppConfig.BackgroundMaxDuration);
 
             // A pending #clear# waits for the window.
             if (!SingleInstance.IsRunning() && !DataReset.IsDue(StateStore.Load()))

@@ -355,7 +355,7 @@ public sealed partial class MainWindow
         Status.Set(Strings.ClosingVlc, Strings.ClosingVlcDetail, Phase.Working);
         Status.SetBar(true);
         VlcProcess.Kill();
-        await VlcProcess.WaitForExitAsync(AppConfig.VlcKillPolls, AppConfig.VlcKillPollMs, Ct);
+        await VlcProcess.WaitForExitAsync(AppConfig.VlcKillPolls, AppConfig.VlcKillPollInterval, Ct);
         return hadWindow;
     }
 }

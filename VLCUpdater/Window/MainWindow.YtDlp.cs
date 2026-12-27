@@ -113,7 +113,7 @@ public sealed partial class MainWindow
 
             YtDlpResult result;
             if (!GitHubBudget.TryTake(out var retryAt))
-                result = new(false, false, null, null, null, Strings.RateLimited(retryAt));
+                result = new YtDlpFailed(Strings.RateLimited(retryAt));
             else
             {
                 if (switchTo is not null) ShowYtDlp(Strings.YtDlpSwitching(switchTo), InfoBarSeverity.Informational);
@@ -121,17 +121,25 @@ public sealed partial class MainWindow
             }
             if (_closed) return;
 
-            if (!result.Ok) ShowYtDlp(result.Error!, InfoBarSeverity.Warning);
+            var (failure, done) = result switch
+            {
+                YtDlpFailed failed => (failed.Error, (string?)null),
+                YtDlpSucceeded ok => ((string?)null, ok.Changed ? $"yt-dlp updated to {ok.Version}" : $"yt-dlp {ok.Version}"),
+            };
+            if (failure is not null) ShowYtDlp(failure, InfoBarSeverity.Warning);
             else if (_state.YtDlpEnabled) // success goes in the main status card, not a second banner
             {
                 YtDlpBar.IsOpen = false;
-                Status.SetYtDlp(result.Changed ? $"yt-dlp updated to {result.Version}" : $"yt-dlp {result.Version}");
+                Status.SetYtDlp(done);
             }
 
             // What is installed now: the update's own output says it; ask again only if it didn't.
-            var (now, channel) = result.Ok && result.Channel is not null
-                ? (result.Version, result.Channel)
-                : await YtDlp.CurrentAsync(exe);
+            (string? Version, string? Channel) installed = result switch
+            {
+                YtDlpSucceeded { Channel: { } named } ok => (ok.Version, named),
+                YtDlpSucceeded or YtDlpFailed => await YtDlp.CurrentAsync(exe),
+            };
+            var (now, channel) = installed;
             var latest = await YtDlp.LatestAsync(_cts.Token);
             if (_closed) return;
 
@@ -306,10 +314,14 @@ public sealed partial class MainWindow
             if (_closed) return;
             _downloadCts = null; // late progress reports must not overwrite the result
 
-            var text = !result.Ok ? result.Error ?? Strings.DownloadFailed
-                : result.File is { } file ? Strings.DownloadDone(file, result.Count) : Strings.DownloadNothingNew;
+            var (percent, text) = result switch
+            {
+                DownloadSaved saved => (100.0, Strings.DownloadDone(saved.File, saved.Count)),
+                DownloadNothingNew => (100.0, Strings.DownloadNothingNew),
+                DownloadError failed => (0.0, failed.Error ?? Strings.DownloadFailed),
+            };
             YtDlpPage.SetRunning(false);
-            YtDlpPage.SetProgress(result.Ok ? 100 : 0, text);
+            YtDlpPage.SetProgress(percent, text);
             Builds.SetActivity(ActivityLog.Add("yt-dlp", text));
             FlashIfAway(started);
         }

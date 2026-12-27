@@ -20,17 +20,11 @@ public static class AdminTools
 
         var psi = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true };
         psi.ArgumentList.Add(Path.Combine(VlcDir, "plugins"));
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException(Strings.NoCacheGen);
-
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromMinutes(AppConfig.PluginCacheMinutes));
-        try { await p.WaitForExitAsync(timeout.Token); }
-        catch (OperationCanceledException)
-        {
-            try { p.Kill(); } catch { }
-            throw;
-        }
-        if (p.ExitCode != 0) throw new InvalidOperationException(Strings.CacheGenFailed(p.ExitCode));
+        timeout.CancelAfter(AppConfig.PluginCacheTimeout);
+        var status = await Process.RunAsync(psi, timeout.Token); // kills the tool if the token fires
+        if (status.Canceled) timeout.Token.ThrowIfCancellationRequested();
+        if (status.ExitCode != 0) throw new InvalidOperationException(Strings.CacheGenFailed(status.ExitCode));
     }
 
     /// <summary>Removes the all-users desktop shortcut that VLC's installer puts back on every install.</summary>

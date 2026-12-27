@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security;
 using System.Security.Principal;
 using System.Text;
+using System.Xml;
 
 namespace VLCUpdater.Services;
 
@@ -22,15 +24,18 @@ public static class ScheduledTask
         var hours = Math.Max(1, (int)Math.Round(every.TotalHours));
 
         // A few minutes of jitter so every PC running the updater doesn't ask VideoLAN at the same second.
-        var start = DateTime.Now.AddMinutes(Random.Shared.Next(1, AppConfig.BackgroundJitterMinutes + 1))
-            .ToString("yyyy-MM-dd'T'HH:mm:ss");
+        var jitter = Math.Max(1, (int)AppConfig.BackgroundJitter.TotalMinutes);
+        var start = DateTime.Now.AddMinutes(Random.Shared.Next(1, jitter + 1))
+            .ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
 
         // "Z" boundaries are UTC, so they follow VideoLAN and not this PC's time zone or DST.
         static string Daily(string boundary) =>
             $"<CalendarTrigger><StartBoundary>{boundary}</StartBoundary><Enabled>true</Enabled>" +
             "<RandomDelay>PT3M</RandomDelay><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>";
-        var today = DateTime.UtcNow.Date;
-        var daily = string.Concat(AppConfig.NightlyChecksUtc.Select(t => Daily($"{today + t:yyyy-MM-dd'T'HH:mm:ss}Z")));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var daily = string.Concat(AppConfig.NightlyChecksUtc.Select(t =>
+            Daily(today.ToDateTime(t).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))));
+        var limit = XmlConvert.ToString(AppConfig.BackgroundTaskTimeout); // ISO 8601, e.g. PT5M
 
         var xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
@@ -68,7 +73,7 @@ public static class ScheduledTask
                 <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
                 <Enabled>true</Enabled>
                 <Hidden>true</Hidden>
-                <ExecutionTimeLimit>PT{AppConfig.BackgroundTaskMinutes}M</ExecutionTimeLimit>
+                <ExecutionTimeLimit>{limit}</ExecutionTimeLimit>
               </Settings>
               <Actions Context="Author">
                 <Exec>
@@ -108,14 +113,11 @@ public static class ScheduledTask
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start schtasks.exe.");
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(20_000))
-        {
-            try { p.Kill(); } catch { }
-            throw new TimeoutException("schtasks.exe didn't answer.");
-        }
-        return (p.ExitCode, (output.Result + " " + error.Result).Trim());
+        // Drains both pipes while waiting, and the time limit covers the reading too. Kills schtasks when it runs out.
+        ProcessTextOutput result;
+        try { result = Process.RunAndCaptureText(psi, AppConfig.ScheduledTaskCommandTimeout); }
+        catch (TimeoutException ex) { throw new TimeoutException("schtasks.exe didn't answer.", ex); }
+        if (result.ExitStatus.Canceled) throw new TimeoutException("schtasks.exe didn't answer.");
+        return (result.ExitStatus.ExitCode, (result.StandardOutput + " " + result.StandardError).Trim());
     }
 }

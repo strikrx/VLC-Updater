@@ -13,7 +13,6 @@ public sealed partial class UpdateService
 {
     // Channel names live in AppConfig.Channels. Candidates are tried in order; the first that lists builds wins.
     private const string Root = AppConfig.NightlyRoot;
-    private static IReadOnlyDictionary<VlcArch, string[]> Channels => AppConfig.Channels;
 
     // Compiled at build time (no start-up cost, trim-safe).
     [GeneratedRegex(@"-([0-9a-f]{7,40})\.exe$", RegexOptions.IgnoreCase)]
@@ -32,7 +31,7 @@ public sealed partial class UpdateService
     public VlcArch Arch { get; set; } = ArchInfo.Native;
 
     private string BaseUrl =>
-        _baseUrl is not null && _baseArch == Arch ? _baseUrl : $"{Root}{Channels[Arch][0]}/";
+        _baseUrl is not null && _baseArch == Arch ? _baseUrl : $"{Root}{AppConfig.Channels[Arch][0]}/";
 
     /// <summary>"…-win64-1a2b3c4d.exe" -> "1a2b3c4d" (the git commit the build was made from).</summary>
     public static string? HashFromExeName(string exeName)
@@ -49,7 +48,7 @@ public sealed partial class UpdateService
     {
         var arch = Arch;
         Exception? last = null;
-        foreach (var channel in Channels[arch])
+        foreach (var channel in AppConfig.Channels[arch])
         {
             var url = $"{Root}{channel}/";
             try
