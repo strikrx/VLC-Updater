@@ -2,15 +2,14 @@
 
 # VLC Updater
 
-**A small, dark app that keeps VLC's nightly build up to date.**
+**A small, dark app for Windows that keeps VLC's nightly build up to date.**
 
 [![Latest Release](https://img.shields.io/github/v/release/strikrx/VLC-Updater?style=flat-square&color=E85E00&label=release)](https://github.com/strikrx/VLC-Updater/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10%201809%2B-0078D6?style=flat-square&logo=windows)](https://github.com/strikrx/VLC-Updater/releases/latest)
-[![macOS](https://img.shields.io/badge/macOS_13%2B-27.10_final-000000?style=flat-square&logo=apple)](#macos)
 [![Architecture](https://img.shields.io/badge/Windows_arch-x64%20%7C%20ARM64-444?style=flat-square)](#install)
 [![Stack](https://img.shields.io/badge/.NET-11%20%7C%20WinUI%203-512BD4?style=flat-square&logo=dotnet)](#stack)
 
-[Website](https://vlc.devs.surf/home) · [Docs](https://vlc.devs.surf/docs) · [macOS](#macos) · [Install](#install) · [Features](#features) · [yt-dlp](#yt-dlp-tab) · [Self-update](#self-update) · [Background checks](#background-checks) · [Portable](#portable-mode) · [Linux](#why-no-linux-build) · [Privacy](#privacy) · [For developers](#for-developers)
+[Website](https://vlc.devs.surf/home) · [Docs](https://vlc.devs.surf/docs) · [Install](#install) · [Features](#features) · [yt-dlp](#yt-dlp-tab) · [Self-update](#self-update) · [Background checks](#background-checks) · [Portable](#portable-mode) · [Privacy](#privacy) · [Other platforms](#other-platforms) · [For developers](#for-developers)
 
 </div>
 
@@ -19,28 +18,6 @@
 Open VLC Updater and it checks VideoLAN's nightly channel. If a newer build is available, it downloads it, verifies its **SHA-512** checksum and installs it over your existing VLC, leaving your VLC settings untouched.
 
 > **Windows:** 10 1809 (build 17763) or newer, **64-bit (x64)** or **ARM64**
-> <br>**macOS:** 13 or newer, Apple Silicon or Intel. **[27.10 is the final release](#macos).**
-
----
-
-## macOS
-
-**[Download VLC Updater 27.10 for macOS](https://github.com/strikrx/VLC-Updater/releases/tag/v27.10)**
-
-| Your Mac | File |
-|:---|:---|
-| Apple Silicon (M1 or newer) | [`VLCUpdater-macOS-27.10-arm64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.10/VLCUpdater-macOS-27.10-arm64.dmg) |
-| Intel | [`VLCUpdater-macOS-27.10-x86_64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.10/VLCUpdater-macOS-27.10-x86_64.dmg) |
-
-> [!IMPORTANT]
-> **The macOS app is not supported and has not been tested.** It was only ever designed for one release. No security updates are planned. A further macOS build may be issued only if a VLC change breaks the app.
-
-1. Open the file and drag **VLC Updater** to Applications.
-2. The app is not notarized. After the first blocked launch, open **System Settings → Privacy & Security** and choose **Open Anyway**.
-
-It can check, verify, install, undo, skip and list changes, with a menu bar item and optional background notifications. It won't install automatically while VLC is open. It has no yt-dlp tab and doesn't update itself. It has no upper macOS version limit, though future releases can't be promised to work.
-
-*Everything from [Install](#install) to [Uninstall](#uninstall) below describes the Windows app.*
 
 ---
 
@@ -158,7 +135,22 @@ Open **Windows Settings → Apps → VLC Updater**. This removes everything the 
 
 ---
 
-## Why no Linux build?
+## Privacy
+
+VLC Updater contains **no tracking or telemetry**. It only contacts:
+
+- **`https://artifacts.videolan.org/`** — checks for and downloads VLC nightly builds
+- **`https://code.videolan.org/`** — lists VLC commits between builds
+- **`https://vlc.devs.surf/`** — project website & docs *(no tracking)*
+
+> [!NOTE]
+> Update checks for the app itself also use this repository's **GitHub Releases**, and the optional **yt-dlp** tab uses `yt-dlp` / `winget` when installed or used.
+
+---
+
+## Other platforms
+
+### Linux
 
 Linux can already keep VLC nightly from the terminal, using Snap's edge channel. Snap then keeps it updated.
 
@@ -174,18 +166,27 @@ If VLC is already installed via Snap:
 sudo snap refresh vlc --channel=latest/edge
 ```
 
----
+<details>
+<summary><b>macOS 27.10 (final, unsupported, untested)</b></summary>
 
-## Privacy
+<br>
 
-VLC Updater contains **no tracking or telemetry**. It only contacts:
+**[Download VLC Updater 27.10 for macOS](https://github.com/strikrx/VLC-Updater/releases/tag/v27.10)** — macOS 13 or newer.
 
-- **`https://artifacts.videolan.org/`** — checks for and downloads VLC nightly builds
-- **`https://code.videolan.org/`** — lists VLC commits between builds
-- **`https://vlc.devs.surf/`** — project website & docs *(no tracking)*
+| Your Mac | File |
+|:---|:---|
+| Apple Silicon (M1 or newer) | [`VLCUpdater-macOS-27.10-arm64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.10/VLCUpdater-macOS-27.10-arm64.dmg) |
+| Intel | [`VLCUpdater-macOS-27.10-x86_64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.10/VLCUpdater-macOS-27.10-x86_64.dmg) |
 
-> [!NOTE]
-> Update checks for the app itself also use this repository's **GitHub Releases**, and the optional Windows **yt-dlp** tab uses `yt-dlp` / `winget` when installed or used.
+> [!IMPORTANT]
+> **The macOS app is not supported and has not been tested.** It was only ever designed for one release. No security updates are planned. A further macOS build may be issued only if a VLC change breaks the app.
+
+1. Open the file and drag **VLC Updater** to Applications.
+2. The app is not notarized. After the first blocked launch, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+It can check, verify, install, undo, skip and list changes, with a menu bar item and optional background notifications. It won't install automatically while VLC is open. It has no yt-dlp tab and doesn't update itself. It has no upper macOS version limit, though future releases can't be promised to work.
+
+</details>
 
 ---
 
