@@ -99,6 +99,7 @@ public sealed partial class MainWindow
             _c = null;
         }
     }
+}
 
 /// <summary>Small comforts: keep the window on top, the check interval, "Reset everything" and "Stop skipping". Wiring is in MainWindow.xaml.cs.</summary>
 public sealed partial class MainWindow
