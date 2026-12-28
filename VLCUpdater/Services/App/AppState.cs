@@ -64,6 +64,10 @@ public sealed class AppState
     public int BackgroundEveryHours { get; set; } = AppConfig.BackgroundEveryHours;
     /// <summary>What the scheduled task was built with (interval + exe + version). A mismatch means "recreate it".</summary>
     public string? BackgroundTaskSignature { get; set; }
+    /// <summary>Estimated VideoLAN publication time in UTC minutes, shared with scheduled runs.</summary>
+    public int? NightlyPublishMinutesUtc { get; set; }
+    /// <summary>Latest complete nightly seen by a background check.</summary>
+    public string? LastBackgroundVlcBuild { get; set; }
     /// <summary>When the background check last ran, and what it found (short line for the Settings card).</summary>
     public DateTime? LastBackgroundRun { get; set; }
     public string? LastBackgroundResult { get; set; }
@@ -99,8 +103,8 @@ public sealed class AppState
     public bool Snow { get; set; } = true;
     /// <summary>#recache#: clear cached VLC installers once this updater version is running.</summary>
     public string? ClearCacheAtVersion { get; set; }
-    /// <summary>"default" (thin Acrylic), "alt" (black or white), "mica" or "micaalt".</summary>
-    public string Backdrop { get; set; } = "default";
+    /// <summary>"alt" (solid black), "default" (thin Acrylic), "mica" or "micaalt".</summary>
+    public string Backdrop { get; set; } = "alt";
     public bool ExpertMode { get; set; }
 
     // ---- release tags ----

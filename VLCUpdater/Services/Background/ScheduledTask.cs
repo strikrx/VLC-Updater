@@ -16,7 +16,7 @@ namespace VLCUpdater.Services;
 public static class ScheduledTask
 {
     /// <summary>Creates or replaces the task. Throws if Windows refuses, so the caller can report it.</summary>
-    public static void Create(string name, string exePath, string arguments, TimeSpan every)
+    public static void Create(string name, string exePath, string arguments, TimeSpan every, int? publishMinutesUtc)
     {
         var user = SecurityElement.Escape(WindowsIdentity.GetCurrent().Name);
         var exe = SecurityElement.Escape($"\"{exePath}\"");
@@ -33,7 +33,7 @@ public static class ScheduledTask
             $"<CalendarTrigger><StartBoundary>{boundary}</StartBoundary><Enabled>true</Enabled>" +
             "<RandomDelay>PT3M</RandomDelay><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>";
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var daily = string.Concat(AppConfig.NightlyChecksUtc.Select(t =>
+        var daily = string.Concat(Nightly.CheckTimesUtc(publishMinutesUtc).Select(t =>
             Daily(today.ToDateTime(t).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))));
         var limit = XmlConvert.ToString(AppConfig.BackgroundTaskTimeout); // ISO 8601, e.g. PT5M
 

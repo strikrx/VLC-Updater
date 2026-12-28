@@ -5,9 +5,7 @@ using VLCUpdater.Views;
 namespace VLCUpdater;
 
 /// <summary>
-/// The full "What's new" dialogs. Before updating this updater: notes come from the GitHub release (so 5.0.1 and newer
-/// releases can show it; older versions don't have this code). After an update: the CHANGELOG.md that shipped with this
-/// copy. Wording lives in Strings.cs; the notes themselves live in CHANGELOG.md.
+/// What's new dialogs prefer matching notes from main, with release or bundled notes available offline.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -16,11 +14,12 @@ public sealed partial class MainWindow
     /// <summary>Shows the notes of a newer updater. True = the user pressed the main button (update / open download page).</summary>
     private async Task<bool> ShowUpdateDialogAsync(SelfUpdateInfo info, bool canInstall)
     {
+        var notes = await ReleaseNotes.LoadForVersionAsync(info.Version, info.Notes, Ct);
         var dialog = new WhatsNewDialog(
             Root.XamlRoot,
             Strings.UpdateDialogTitle(info.Version),
             Strings.SelfUpdateRange(info.Version),
-            info.Notes.Length > 0 ? info.Notes : Strings.NoNotes,
+            notes.Length > 0 ? notes : Strings.NoNotes,
             canInstall ? Strings.UpdateAndRestart : Strings.OpenDownloadPage,
             Strings.Later, info.Flags, info.PageUrl);
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
@@ -39,7 +38,7 @@ public sealed partial class MainWindow
         // before == null: a fresh install, or a state file from a version that predates this feature.
         if (before is null || !_state.ShowWhatsNew) return;
 
-        var notes = ReleaseNotes.LoadBundled();
+        var notes = await ReleaseNotes.LoadCurrentAsync(Ct);
         if (notes.Length == 0) return;
 
         try
@@ -53,9 +52,9 @@ public sealed partial class MainWindow
     /// <summary>The "What's new in this version" link in Settings.</summary>
     private async Task ShowCurrentNotesAsync()
     {
-        var notes = ReleaseNotes.LoadBundled();
         try
         {
+            var notes = await ReleaseNotes.LoadCurrentAsync(Ct);
             await ShowDialogAsync(new WhatsNewDialog(Root.XamlRoot, Strings.WhatsNewTitle(Net.CurrentVersion), $"v{Net.Label(Net.CurrentVersion)}",
                 notes.Length > 0 ? notes : Strings.NoNotes, primary: null, Strings.Close));
         }

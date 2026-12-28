@@ -5,35 +5,52 @@
 
     <!-- Bottom bar: when we last looked on the left; config / undo / skip / launch / main action on the right. -->
     <Grid ColumnSpacing="8">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Compact">
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="ConfigText.Visibility" Value="Collapsed" />
+                        <Setter Target="UndoText.Visibility" Value="Collapsed" />
+                        <Setter Target="SkipText.Visibility" Value="Collapsed" />
+                        <Setter Target="LaunchText.Visibility" Value="Collapsed" />
+                        <Setter Target="CheckedIcon.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="900" /></VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Border Style="{StaticResource VnuIconChip}" Width="26" Height="26">
+            <Border x:Name="CheckedIcon" Style="{StaticResource VnuIconChip}" Width="26" Height="26">
                 <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{StaticResource VnuBrandBrush}" />
             </Border>
-            <TextBlock x:Name="LastCheckedText" VerticalAlignment="Center" Style="{StaticResource VnuLabel}" />
+            <TextBlock x:Name="LastCheckedText" VerticalAlignment="Center" Style="{StaticResource VnuLabel}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Click="ConfigButton_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="13" /><TextBlock Text="VLC config" /></StackPanel>
+            <Button Click="ConfigButton_Click" ToolTipService.ToolTip="Open VLC config folder" AutomationProperties.Name="Open VLC config folder">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="13" /><TextBlock x:Name="ConfigText" Text="VLC config" /></StackPanel>
             </Button>
-            <Button x:Name="UndoButton" Click="UndoButton_Click" Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="13" /><TextBlock Text="Undo" /></StackPanel>
+            <Button x:Name="UndoButton" Click="UndoButton_Click" Visibility="Collapsed" ToolTipService.ToolTip="Undo last update" AutomationProperties.Name="Undo last update">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="13" /><TextBlock x:Name="UndoText" Text="Undo" /></StackPanel>
             </Button>
-            <Button x:Name="SkipButton" Click="SkipButton_Click" Visibility="Collapsed">
+            <Button x:Name="SkipButton" Click="SkipButton_Click" Visibility="Collapsed" ToolTipService.ToolTip="Skip this build" AutomationProperties.Name="Skip this build">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE893;" FontSize="14" />
-                    <TextBlock Text="Skip this build" />
+                    <TextBlock x:Name="SkipText" Text="Skip this build" />
                 </StackPanel>
             </Button>
-            <Button x:Name="LaunchButton" Click="LaunchButton_Click" IsEnabled="False">
+            <Button x:Name="LaunchButton" Click="LaunchButton_Click" IsEnabled="False" ToolTipService.ToolTip="Launch VLC" AutomationProperties.Name="Launch VLC">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE768;" FontSize="14" />
-                    <TextBlock Text="Launch VLC" />
+                    <TextBlock x:Name="LaunchText" Text="Launch VLC" />
                 </StackPanel>
             </Button>
             <Button x:Name="PrimaryButton" Click="PrimaryButton_Click" IsEnabled="False" MinWidth="148"

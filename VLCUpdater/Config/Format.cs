@@ -54,19 +54,99 @@ public static class Format
 /// <summary>Timing around VideoLAN's daily publish.</summary>
 public static class Nightly
 {
-    private static DateTime Next(TimeOnly at, DateTime utcNow)
+    private sealed record Schedule(TimeOnly Time, DateTime LastDay);
+    private static volatile Schedule? _schedule;
+
+    /// <summary>The estimated UTC minute of day, rounded to five minutes for stable task schedules.</summary>
+    public static int? ObservedMinutesUtc => _schedule is { } s
+        ? (int)s.Time.ToTimeSpan().TotalMinutes : null;
+
+    public static void Restore(int? minutes)
     {
-        var today = utcNow.Date + at.ToTimeSpan();
-        return today > utcNow ? today : today.AddDays(1);
+        if (minutes is >= 0 and < 1440)
+            _schedule = new(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minutes.Value)), DateTime.MinValue);
     }
 
-    public static DateTime ExpectedLocal() => Next(AppConfig.NightlyPublishUtc, DateTime.UtcNow).ToLocalTime();
+    /// <summary>Use one publication per UTC day, excluding unusually early or late builds.</summary>
+    public static void Observe(IEnumerable<string> folders)
+    {
+        var dates = folders.Select(f => DateTime.TryParseExact(f, "yyyyMMdd-HHmm",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? (DateTime?)d : null)
+            .Where(d => d.HasValue && d.Value.Date <= DateTime.UtcNow.Date)
+            .Select(d => d!.Value)
+            .GroupBy(d => d.Date).OrderByDescending(g => g.Key)
+            .Take(AppConfig.NightlySampleDays).Select(g => g.Max()).ToArray();
+        if (dates.Length == 0) return;
+        // Unwrap around the newest sample so builds near midnight stay close together.
+        var anchor = dates[0].TimeOfDay.TotalMinutes;
+        var minutes = dates.Select(d =>
+        {
+            var delta = d.TimeOfDay.TotalMinutes - anchor;
+            if (delta > 720) delta -= 1440;
+            if (delta < -720) delta += 1440;
+            return anchor + delta;
+        }).Order().ToArray();
+        var median = (minutes[(minutes.Length - 1) / 2] + minutes[minutes.Length / 2]) / 2;
+        var typical = minutes.Where(m => Math.Abs(m - median) <= AppConfig.NightlyOutlierMinutes).ToArray();
+        var average = typical.Length == 0 ? median : typical.Average();
+        var rounded = ((int)Math.Round(average / 5) * 5 % 1440 + 1440) % 1440;
+        var time = TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(rounded));
+        _schedule = new(time, dates[0].Date);
+    }
+
+    public static DateTime ExpectedLocal()
+    {
+        var now = DateTime.UtcNow;
+        var schedule = _schedule;
+        var time = schedule?.Time ?? AppConfig.NightlyPublishUtc;
+        var day = now.TimeOfDay >= time.ToTimeSpan() || schedule?.LastDay >= now.Date
+            ? now.Date.AddDays(1) : now.Date;
+        return (day + time.ToTimeSpan()).ToLocalTime();
+    }
+
+    public static IEnumerable<TimeOnly> CheckTimesUtc(int? minutes = null)
+    {
+        var time = minutes is >= 0 and < 1440
+            ? TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minutes.Value))
+            : AppConfig.NightlyPublishUtc;
+        return AppConfig.BackgroundRetryDelays.Select(delay => time.Add(delay));
+    }
+
+    /// <summary>Find the most recent publication retry slot in UTC, including slots across midnight.</summary>
+    public static (DateTime Slot, DateTime PublishDay)? RecentSlot(DateTime utcNow, int? minutes)
+    {
+        var time = minutes is >= 0 and < 1440
+            ? TimeSpan.FromMinutes(minutes.Value) : AppConfig.NightlyPublishUtc.ToTimeSpan();
+        foreach (var day in new[] { utcNow.Date.AddDays(-1), utcNow.Date })
+        foreach (var delay in AppConfig.BackgroundRetryDelays)
+        {
+            var slot = day + time + delay;
+            if (utcNow >= slot && utcNow - slot < AppConfig.BackgroundTriggerWindow)
+                return (slot, day);
+        }
+        return null;
+    }
+
+    /// <summary>Expected publication time in the computer's local time zone.</summary>
+    public static DateTime PublishLocal(int? minutes)
+    {
+        var time = minutes is >= 0 and < 1440
+            ? TimeSpan.FromMinutes(minutes.Value) : AppConfig.NightlyPublishUtc.ToTimeSpan();
+        var now = DateTime.UtcNow;
+        var next = now.Date + time;
+        if (next < now) next = next.AddDays(1);
+        return DateTime.SpecifyKind(next, DateTimeKind.Utc).ToLocalTime();
+    }
 
     /// <summary>Time until the next check: just after a publish, or the user's interval if that is sooner.</summary>
     public static TimeSpan UntilCheck(TimeSpan interval)
     {
         var now = DateTime.UtcNow;
-        var publish = AppConfig.NightlyChecksUtc.Min(t => Next(t, now)) - now;
+        var time = _schedule?.Time ?? AppConfig.NightlyPublishUtc;
+        var publish = new[] { -1, 0, 1 }
+            .SelectMany(day => AppConfig.NightlyCheckDelays.Select(delay =>
+                now.Date.AddDays(day) + time.ToTimeSpan() + delay))
+            .Where(next => next > now).Min() - now;
         return publish < interval ? publish : interval;
     }
 }

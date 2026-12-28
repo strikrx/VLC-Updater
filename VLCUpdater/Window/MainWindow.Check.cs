@@ -53,6 +53,14 @@ public sealed partial class MainWindow
         // 2) Then VLC.
         Status.Set(Strings.CheckingVlc, Strings.ChannelDetail(target), Phase.Working);
         var folders = await listing;
+        var previousEstimate = _state.NightlyPublishMinutesUtc;
+        _state.NightlyPublishMinutesUtc = Nightly.ObservedMinutesUtc;
+        if (previousEstimate != _state.NightlyPublishMinutesUtc && _state.BackgroundCheck)
+        {
+            StateStore.Save(_state);
+            await SyncBackgroundOnStartAsync();
+        }
+        ApplyCheckInterval(); // use the observed publication time for the next check
         var latest = await _updates.GetLatestAsync(folders, Ct);
         _latest = latest;
 

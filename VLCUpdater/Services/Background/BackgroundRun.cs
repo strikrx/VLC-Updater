@@ -54,7 +54,7 @@ public static class BackgroundRun
             result = new BackgroundFailure(Strings.BackgroundFailed(ex.Message));
         }
 
-        Record(result, notify);
+        Record(result, notify, state);
         return result;
     }
 
@@ -109,6 +109,8 @@ public static class BackgroundRun
         var svc = new UpdateService { Arch = target };
         var folders = await svc.ListFoldersAsync(ct).ConfigureAwait(false);
         var latest = await svc.GetLatestAsync(folders, ct).ConfigureAwait(false);
+        state.NightlyPublishMinutesUtc = Nightly.ObservedMinutesUtc;
+        state.LastBackgroundVlcBuild = latest.Folder;
         var self = await selfTask.ConfigureAwait(false);
 
         if (string.CompareOrdinal(state.InstalledBuild, latest.Folder) >= 0)
@@ -188,13 +190,31 @@ public static class BackgroundRun
     }
 
     /// <summary>Remembers what the run found, so Settings can show it, and adds one activity line.</summary>
-    private static void Record(BackgroundResult result, bool notify)
+    private static void Record(BackgroundResult result, bool notify, AppState observed)
     {
         var state = StateStore.Load();
         if (!state.BackgroundCheck) return;
         state.LastBackgroundRun = DateTime.Now;
         state.LastBackgroundResult = result.Summary;
+        if (observed.LastBackgroundVlcBuild is { } build &&
+            observed.NightlyPublishMinutesUtc is { } minutes)
+        {
+            state.LastBackgroundVlcBuild = build;
+            state.NightlyPublishMinutesUtc = minutes;
+        }
         StateStore.Save(state);
+
+        // Keep the daily triggers aligned even when the window stays closed for a long time.
+        if (notify && !SingleInstance.IsRunning() &&
+            state.BackgroundTaskSignature != BackgroundCheck.Signature(state))
+        {
+            try
+            {
+                state.BackgroundTaskSignature = BackgroundCheck.Sync(state);
+                StateStore.Save(state);
+            }
+            catch (Exception ex) { CrashLog.Write(ex); }
+        }
 
         if (notify) ActivityLog.Add(Strings.BackgroundActivity, result.Summary);
     }

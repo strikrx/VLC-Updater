@@ -199,15 +199,16 @@ public static class Strings
     public const string BehindNone = "you're current";
     public const string BothUpToDate = "VLC and yt-dlp are up to date";
     public static string NextNightly(DateTime at) =>
-        "next nightly " + Until(at - DateTime.Now);
+        "next nightly " + Until(at.ToUniversalTime() - DateTime.UtcNow);
 
     private static string Until(TimeSpan left)
     {
         var minutes = (int)Math.Ceiling(left.TotalMinutes);
         if (minutes <= 1) return "due now";
         if (minutes < 60) return $"in {minutes} minutes";
-        var hours = (int)Math.Round(left.TotalHours);
-        return hours == 1 ? "in about 1 hour" : $"in about {hours} hours";
+        var hours = minutes / 60;
+        var remainder = minutes % 60;
+        return remainder == 0 ? $"in {hours}h" : $"in {hours}h {remainder}m";
     }
     public const string OtherArea = "Other";
     /// <summary>Heading of an area group on the Changes tab, e.g. "Qt · 12".</summary>
@@ -241,6 +242,8 @@ public static class Strings
     public const string BackgroundChecking = "Running a background check\u2026";
     public const string BackgroundCheckDone = "Background check done";
     public static string BackgroundEvery(int hours) => hours == 24 ? "Once a day" : hours == 1 ? "Every hour" : $"Every {hours} hours";
+    public static string BackgroundPublishTime(DateTime local) =>
+        $"Extra checks near {local:HH:mm} local time until a new nightly is found.";
     public static string BackgroundLastRun(DateTime when, string? result) =>
         $"Last check {Format.When(when)}{(string.IsNullOrWhiteSpace(result) ? "" : Format.Dot + result)}";
     public static string BackgroundUpToDate(string folder) => $"up to date ({folder})";

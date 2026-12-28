@@ -91,7 +91,9 @@ public partial class App : Application
             using var cts = new CancellationTokenSource(AppConfig.BackgroundMaxDuration);
 
             // A pending #clear# waits for the window.
-            if (!SingleInstance.IsRunning() && !DataReset.IsDue(StateStore.Load()))
+            var state = StateStore.Load();
+            if (!SingleInstance.IsRunning() && !DataReset.IsDue(state) &&
+                BackgroundCheck.ShouldRunScheduled(state, DateTime.UtcNow))
                 await BackgroundRun.RunAsync(notify: true, cts.Token);
         }
         catch (OperationCanceledException)

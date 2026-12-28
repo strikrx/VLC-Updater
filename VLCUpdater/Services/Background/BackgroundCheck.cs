@@ -32,23 +32,48 @@ public static class BackgroundCheck
     /// <summary>What the task has to be built with. A different value in AppState means the task is stale.</summary>
     public static string Signature(AppState state)
     {
-        try { return $"utc2|{Interval(state)}h|{ExePath}|{Net.CurrentVersion}"; }
+        try { return $"smart1|{Interval(state)}h|{PublishMinutes(state)}|{ExePath}|{Net.CurrentVersion}"; }
         catch { return ""; }
+    }
+
+    private static int? PublishMinutes(AppState state) =>
+        state.NightlyPublishMinutesUtc is >= 0 and < 1440 ? state.NightlyPublishMinutesUtc : null;
+
+    /// <summary>
+    /// Extra publication triggers stop once a complete nightly for that UTC day has been seen.
+    /// Ordinary interval and sign-in checks still run outside the short trigger window.
+    /// </summary>
+    public static bool ShouldRunScheduled(AppState state, DateTime utcNow)
+    {
+        if (!state.BackgroundCheck) return false;
+        var recent = Nightly.RecentSlot(utcNow, PublishMinutes(state));
+        if (recent is not { } slot || state.LastBackgroundRun is not { } last) return true;
+
+        var lastUtc = last.ToUniversalTime();
+        if (lastUtc > utcNow) return true; // the clock changed
+        if (lastUtc >= slot.Slot) return false; // this slot already ran
+
+        var published = state.LastBackgroundVlcBuild;
+        var day = slot.PublishDay.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        return published is null || published.Length < 8 ||
+               string.CompareOrdinal(published[..8], day) < 0 ||
+               utcNow - lastUtc >= TimeSpan.FromHours(Interval(state));
     }
 
     // ---------- turn on / off / keep in line ----------
 
     /// <summary>Creates the scheduled task and the notification registration. Safe to call repeatedly.</summary>
-    public static void Enable(int hours)
+    public static void Enable(int hours, int? publishMinutesUtc, bool replacing)
     {
         try
         {
             Toast.Register();
-            ScheduledTask.Create(TaskName, ExePath, Flag, TimeSpan.FromHours(hours));
+            ScheduledTask.Create(TaskName, ExePath, Flag, TimeSpan.FromHours(hours), publishMinutesUtc);
         }
         catch
         {
-            Disable(); // never leave half of it behind
+            // A failed refresh should leave the previous schedule in place.
+            if (!replacing) Disable();
             throw;
         }
     }
@@ -83,7 +108,7 @@ public static class BackgroundCheck
             return want;
         }
 
-        Enable(Interval(state));
+        Enable(Interval(state), PublishMinutes(state), state.BackgroundTaskSignature is not null);
         return want;
     }
 
@@ -103,6 +128,7 @@ public static class BackgroundCheck
                 : Strings.BackgroundNeverRan
         };
         if (IsSnoozed(state)) lines.Add(Strings.SnoozedDetail(state.BackgroundSnoozeUntil!.Value));
+        lines.Add(Strings.BackgroundPublishTime(Nightly.PublishLocal(PublishMinutes(state))));
         return string.Join("\n", lines);
     }
 }

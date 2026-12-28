@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Nightly.Restore(_state.NightlyPublishMinutesUtc);
         Title = AppConfig.AppName;
         Strings.Expert = _state.ExpertMode;
         SetupWindow();
@@ -141,9 +142,6 @@ public sealed partial class MainWindow : Window
         };
         _autoCheckTimer.Start();
 
-        // The optional background check: re-create the task when the switch, the interval or this build changed.
-        _ = SyncBackgroundOnStartAsync();
-
         Closed += (_, _) =>
         {
             SiteWindow.CloseOpen();
@@ -158,6 +156,8 @@ public sealed partial class MainWindow : Window
         {
             if (_started) return;
             _started = true;
+            Motion.Startup(Status, NavIndex() == 0 ? Tiles : null, NavIndex() == 0 ? Changes : null, Actions);
+            await SyncBackgroundOnStartAsync();
             if (!RefreshGate()) // a forced update skips every other dialog
             {
                 await ShowJustUpdatedAsync(); // after an update: what changed (once)

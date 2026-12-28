@@ -5,16 +5,27 @@ using VLCUpdater.Views;
 
 namespace VLCUpdater;
 
-/// <summary>The multi-step first-run setup. Also reachable from Settings.</summary>
+/// <summary>First-run choices, also available from Settings.</summary>
 public sealed partial class MainWindow
 {
     private async Task RunSetupAsync()
     {
         static ToggleSwitch Switch(string header, bool on) => new() { Header = header, IsOn = on };
+        static StackPanel Option(ToggleSwitch toggle, string hint) => new()
+        {
+            Spacing = 2,
+            Children =
+            {
+                toggle,
+                new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 }
+            }
+        };
         var auto = Switch("Install VLC updates automatically", _state.AutoUpdate);
         var launch = Switch("Open VLC after an update", _state.LaunchAfterUpdate);
         var protect = Switch("Go back if a new nightly won't start", _state.BrokenBuildProtection);
         var background = Switch("Notify me about new nightlies in the background", _state.BackgroundCheck);
+        var backgroundAvailable = !Portable.IsPortable && SelfUpdater.IsInstalledCopy();
+        background.IsEnabled = backgroundAvailable;
         var self = Switch("Update the Updater automatically", _state.AutoUpdateSelf);
         var ytDlp = Switch("Use yt-dlp features (if installed)", _state.YtDlpEnabled);
         var installer = new InstallerOptions();
@@ -29,36 +40,39 @@ public sealed partial class MainWindow
             accent.Items.Add("Keep my current color");
         }
         accent.SelectedIndex = accents.IndexOf(_state.AccentColor);
-        (string Title, string Text, FrameworkElement[] Switches)[] pages =
-        [
-            ("Welcome to VLC Updater", "A few quick choices. Everything can be changed later in Settings.", []),
-            ("VLC updates", "How should new nightlies be handled?", [auto, protect, launch, background]),
-            ("The installer", "VLC installs silently unless you choose to run its installer yourself.", [installer]),
-            ("Updater and extras", "Updates for the Updater, and yt-dlp.", [self, ytDlp]),
-            ("Look", "Pick a color. You can change it in Settings.", [accent]),
-            ("All set", "Press Finish to save and check for the latest VLC nightly.", [])
-        ];
-
-        var page = 0;
-        var panel = new StackPanel { Spacing = 12, MinWidth = 380 };
+        var more = new StackPanel { Spacing = 12 };
+        more.Children.Add(protect);
+        more.Children.Add(launch);
+        more.Children.Add(installer);
+        more.Children.Add(ytDlp);
+        more.Children.Add(accent);
+        var panel = new StackPanel { Spacing = 16 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Choose how updates work on this PC. You can change these options later in Settings.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        panel.Children.Add(Option(auto, "Installs a newer nightly when the app checks."));
+        panel.Children.Add(Option(background, backgroundAvailable
+            ? "Get a notification when the app is closed. You can leave this off."
+            : Strings.BackgroundInstalledOnly));
+        panel.Children.Add(Option(self, "Keeps VLC Updater current when a new version is available."));
+        panel.Children.Add(new Expander
+        {
+            Header = "More options",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = more
+        });
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Content = panel,
-            CloseButtonText = "Skip setup", DefaultButton = ContentDialogButton.Primary
+            XamlRoot = Root.XamlRoot,
+            Title = _state.SetupDone ? "VLC Updater settings" : "Welcome to VLC Updater",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 440 },
+            PrimaryButtonText = _state.SetupDone ? "Save changes" : "Save and continue",
+            CloseButtonText = _state.SetupDone ? "Cancel" : "Use defaults",
+            DefaultButton = ContentDialogButton.Primary
         };
-        void Show()
-        {
-            var p = pages[page];
-            dialog.Title = p.Title;
-            panel.Children.Clear();
-            panel.Children.Add(new TextBlock { Text = $"Step {page + 1} of {pages.Length}. {p.Text}", TextWrapping = TextWrapping.Wrap });
-            foreach (var s in p.Switches) panel.Children.Add(s);
-            dialog.PrimaryButtonText = page == pages.Length - 1 ? "Finish" : "Next";
-            dialog.SecondaryButtonText = page > 0 ? "Back" : "";
-        }
-        dialog.PrimaryButtonClick += (_, e) => { if (page < pages.Length - 1) { e.Cancel = true; page++; Show(); } };
-        dialog.SecondaryButtonClick += (_, e) => { e.Cancel = true; page--; Show(); };
-        Show();
         var finished = await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
 
         _state.SetupDone = true;

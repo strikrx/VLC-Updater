@@ -29,6 +29,7 @@ public static class AppConfig
     public const string AppName = "VLC Updater";
     public const string Repo = "strikrx/VLC-Updater";
     public const string RepoUrl = $"{GitHubBaseUrl}{Repo}";
+    public const string ChangelogUrl = $"https://raw.githubusercontent.com/{Repo}/refs/heads/main/CHANGELOG.md";
     public const string SiteUrl = "https://vlc.devs.surf"; // site/ folder, hosted on Vercel
 
     /// <summary>Windows 10 1809. Keep in sync with installer.iss and the .csproj.</summary>
@@ -39,6 +40,10 @@ public static class AppConfig
     public const int WindowHeight = 760;
     public const int WindowMinWidth = 560;
     public const int WindowMinHeight = 600;
+    public const double TileCompactWidth = 640;
+    public static readonly TimeSpan EntranceDuration = TimeSpan.FromMilliseconds(240);
+    public static readonly TimeSpan StartupStagger = TimeSpan.FromMilliseconds(55);
+    public const double EntranceOffset = 12;
 
     // ---- VLC nightly channels (update here if VideoLAN renames one) ----
     // First folder that lists builds wins; subsequent entries are fallbacks.
@@ -53,9 +58,18 @@ public static class AppConfig
     public const int BuildsListed = 15; // recent builds offered in the Builds tab
     public const int LatestProbe = 5;   // newest folders tried when the latest has no .exe yet
 
-    // ---- VideoLAN publish schedule (UTC; usually 04:26, almost always 04:00-04:59) ----
-    public static readonly TimeOnly NightlyPublishUtc = new(4, 26);
-    public static readonly ImmutableArray<TimeOnly> NightlyChecksUtc = [new(4, 35), new(5, 10), new(7, 0)];
+    // ---- VideoLAN publish schedule (UTC; fallback until a listing is available) ----
+    public static readonly TimeOnly NightlyPublishUtc = new(4, 27);
+    public const int NightlySampleDays = 7;
+    public const int NightlyOutlierMinutes = 90;
+    public static readonly ImmutableArray<TimeSpan> NightlyCheckDelays =
+        [TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(45), TimeSpan.FromMinutes(150)];
+    // Background retries start close to publication and spread farther apart.
+    public static readonly ImmutableArray<TimeSpan> BackgroundRetryDelays =
+        [TimeSpan.Zero, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(25), TimeSpan.FromMinutes(50),
+         TimeSpan.FromMinutes(90), TimeSpan.FromMinutes(150), TimeSpan.FromMinutes(240)];
+    public static readonly TimeSpan BackgroundTriggerWindow = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan ChangelogTimeout = TimeSpan.FromSeconds(5);
 
     // ---- "commits since" (public GitLab API, no auth) ----
     public const string GitLabWeb = $"{GitLabBaseUrl}/{GitLabProject}";
@@ -236,15 +250,18 @@ public static class AppConfig
         }
 
         // Nightly schedule
-        Require(!NightlyChecksUtc.IsDefaultOrEmpty, $"{nameof(NightlyChecksUtc)} must not be empty.");
-        for (int i = 0; i < NightlyChecksUtc.Length; i++)
+        Require(NightlySampleDays > 0 && NightlyOutlierMinutes > 0, "Nightly sample settings must be positive.");
+        foreach (var delays in new[] { NightlyCheckDelays, BackgroundRetryDelays })
         {
-            Require(NightlyChecksUtc[i] > NightlyPublishUtc,
-                $"{nameof(NightlyChecksUtc)}[{i}] ({NightlyChecksUtc[i]}) must be after {nameof(NightlyPublishUtc)} ({NightlyPublishUtc}).");
-            if (i > 0)
-                Require(NightlyChecksUtc[i] > NightlyChecksUtc[i - 1],
-                    $"{nameof(NightlyChecksUtc)} must be strictly ascending.");
+            Require(!delays.IsDefaultOrEmpty, "Nightly check delays must not be empty.");
+            for (int i = 0; i < delays.Length; i++)
+            {
+                Require(delays[i] >= TimeSpan.Zero, "Nightly check delays must be nonnegative.");
+                if (i > 0)
+                    Require(delays[i] > delays[i - 1], "Nightly check delays must be strictly ascending.");
+            }
         }
+        RequirePositive(ChangelogTimeout, nameof(ChangelogTimeout));
 
         // yt-dlp channels
         Require(!YtDlpChannels.IsDefaultOrEmpty, $"{nameof(YtDlpChannels)} must not be empty.");
@@ -295,6 +312,7 @@ public static class AppConfig
         RequirePositive(BackgroundTaskTimeout, nameof(BackgroundTaskTimeout));
         RequirePositive(BackgroundSnooze, nameof(BackgroundSnooze));
         RequirePositive(BackgroundJitter, nameof(BackgroundJitter));
+        RequirePositive(BackgroundTriggerWindow, nameof(BackgroundTriggerWindow));
         RequirePositive(PluginCacheTimeout, nameof(PluginCacheTimeout));
         RequirePositive(ScheduledTaskCommandTimeout, nameof(ScheduledTaskCommandTimeout));
 

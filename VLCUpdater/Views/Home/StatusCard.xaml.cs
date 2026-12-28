@@ -225,17 +225,28 @@ public enum Phase { Working, Download, Good, Warn, Bad }
 /// <summary>The one shared transition: a short fade and rise. Skipped when Windows animations are off.</summary>
 public static class Motion
 {
-    public static void Enter(UIElement target)
+    public static void Startup(UIElement status, UIElement? tiles, UIElement? changes, UIElement actions)
+    {
+        Enter(status);
+        if (tiles is not null) Enter(tiles, AppConfig.StartupStagger);
+        if (changes is not null) Enter(changes, AppConfig.StartupStagger * 2);
+        Enter(actions, AppConfig.StartupStagger * 3);
+    }
+
+    public static void Enter(UIElement target, TimeSpan delay = default)
     {
         if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
+        var previous = target.RenderTransform;
         var move = new TranslateTransform();
         target.RenderTransform = move;
+        target.Opacity = 0;
         var story = new Storyboard();
         void Add(DependencyObject on, string property, double from, double to)
         {
             var a = new DoubleAnimation
             {
-                From = from, To = to, Duration = TimeSpan.FromMilliseconds(240),
+                From = from, To = to, Duration = AppConfig.EntranceDuration, BeginTime = delay,
+                FillBehavior = FillBehavior.Stop,
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
             Storyboard.SetTarget(a, on);
@@ -243,7 +254,13 @@ public static class Motion
             story.Children.Add(a);
         }
         Add(target, "Opacity", 0, 1);
-        Add(move, "Y", 14, 0);
+        Add(move, "Y", AppConfig.EntranceOffset, 0);
+        story.Completed += (_, _) =>
+        {
+            if (target.RenderTransform != move) return;
+            target.Opacity = 1;
+            target.RenderTransform = previous;
+        };
         story.Begin();
     }
 }

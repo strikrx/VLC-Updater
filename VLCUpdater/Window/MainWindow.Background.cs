@@ -104,9 +104,14 @@ public sealed partial class MainWindow
         var result = await BackgroundRun.RunAsync(notify: false, Ct);
 
         var fresh = StateStore.Load();
+        var previousEstimate = _state.NightlyPublishMinutesUtc;
         _state.LastBackgroundRun = fresh.LastBackgroundRun;
         _state.LastBackgroundResult = fresh.LastBackgroundResult;
+        _state.NightlyPublishMinutesUtc = fresh.NightlyPublishMinutesUtc;
+        _state.LastBackgroundVlcBuild = fresh.LastBackgroundVlcBuild;
         _state.BackgroundSnoozeUntil = fresh.BackgroundSnoozeUntil;
+        if (previousEstimate != _state.NightlyPublishMinutesUtc)
+            await SyncBackgroundOnStartAsync();
         Settings.SetBackgroundStatus(BackgroundCheck.Describe(_state));
         Builds.SetActivity(ActivityLog.Load());
         var phase = result switch

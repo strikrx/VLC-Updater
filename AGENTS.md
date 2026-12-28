@@ -1,13 +1,13 @@
-# AGENTS.md — start here
+# VLC Updater development guide
 
-WinUI 3 app (.NET 11, Windows App SDK 2.x, Windows 10 1809 (build 17763) or newer, x64 and ARM64; ARM64 is on unless unticked) that keeps VLC's nightly build current.
+WinUI 3 app for keeping VLC's nightly build current. Targets .NET 11, Windows App SDK 2.x and Windows 10 1809 (build 17763) or newer. x64 and ARM64 are enabled by default.
 Personal tool for 1-2 PCs: keep it small, stable and quiet. Fixing and polishing beats adding features nobody asked for.
 Repo and releases: https://github.com/strikrx/VLC-Updater (`AppConfig.Repo`).
 This file is a guide, not a contract. Open the file you need (see the map) instead of reading the whole repo.
 
 ## 1. Ground rules
 Use judgment. Everything below is a default; break one when the task clearly needs it and mention it in your summary.
-* **Safety first, the rest is flexible.** The few rules that protect users or the release are marked **(keep)**. Everything else is a preference.
+* **Safety first.** Rules marked **(keep)** protect users or releases. Other guidance is flexible.
 * **(keep) Launch links are untrusted input.** Anything can open `vlcupdater:...`. `LaunchIntent` accepts only known actions and a build
   name like `yyyyMMdd-HHmm`; a link should never do more than the app would do when opened normally.
 * **(keep) Saving installers is off by default.** When it is on, keep `AppConfig.CacheKeepChoices` at 2 or more and let `PruneCache` protect the current and previous build. When off, Undo downloads again.
@@ -60,6 +60,8 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 | Change the "updater is ready" banner          | `Views/Dialogs/UpdateBanner.xaml(.cs)`, `Window/MainWindow.SelfUpdate.cs` |
 | Change the background notification            | `Services/Background/BackgroundRun.cs` (what it says), `Services/Background/Toast.cs` (toast XML) |
 | Change the background schedule / task         | `Services/Background/ScheduledTask.cs`, `AppConfig.Background*` |
+| Change publication estimates or smart retries | `Config/Format.cs` (`Nightly`), `Services/Background/`, `Config/AppConfig.cs` |
+| Change first-run setup or startup motion      | `Window/MainWindow.Setup.cs`, `Window/MainWindow.xaml.cs`, `Views/Home/StatusCard.xaml.cs` (`Motion`) |
 | Change a NuGet version or add a package       | `Directory.Packages.props` (versions) + `VLCUpdater/VLCUpdater.csproj` (references) |
 | Change dependency update rules                | `.github/dependabot.yml`                    |
 | Change shared build settings (C# version, nullable, audit) | `Directory.Build.props`, `.editorconfig` |
@@ -113,8 +115,8 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 **Feel:** calm, dark-friendly Windows 11 utility. Native controls, one warm accent, generous space, no decoration that doesn't carry information.
 
 **Color** (all in `Theme/Tokens.xaml`; avoid hard-coding)
-* One accent, the Windows accent by default (orange `#FF8800` is a choice) =: progress bar, working/download icon, title badge, primary button (system accent button).
-* Phases: working/download = orange, good = green `#6CCB5F`, warn = yellow `#FCE100`, bad = red `#FF6B6B`. The badge behind the icon uses the same color at 20% (`…TintBrush`).
+* Use one accent for progress, working and download icons, and primary actions. The Windows accent is the default. Orange `#FF8800` is also available.
+* Use green `#6CCB5F` for good, amber `#C98A00` for warnings and red `#FF6B6B` for errors. The icon badge uses the same color at 20% (`…TintBrush`).
 * The window is flat OLED black (`VnuWindowBackgroundBrush`, set on the root grid) and the app is always dark (`RequestedTheme="Dark"` in `App.xaml`). Black is the default; Mica and Acrylic are opt-in (Mica shifts shade when focus changes). Cards and controls take their fills from Windows theme resources (`CardBackgroundFillColorDefaultBrush`, etc.).
 
 **Shape & space**
@@ -133,7 +135,11 @@ Use judgment. Everything below is a default; break one when the task clearly nee
 **Voice**
 * Short, calm, plain English. Say what happened and what to do next. No exclamation marks, no jargon, no blame. Errors show the real reason in the detail line.
 
-**Motion:** built-in control transitions plus one staggered entrance on the main blocks when the window opens. Nothing loops or bounces. Progress is a bar plus a text line (`12 MB of 40 MB · 6 MB/s · 8s left`).
+**Motion:** use built-in transitions and a short staggered entrance on the main blocks at startup. Respect Windows animation preferences. Nothing loops or bounces. Progress is a bar plus a text line (`12 MB of 40 MB · 6 MB/s · 8s left`).
+
+**Setup:** focus the first screen on everyday choices. Put optional controls under More options, retain existing choices when reopening setup, and keep background checks off until enabled.
+
+**Background timing:** estimate publication from recent UTC build names and show the time in the user's local zone. Schedule extra checks close to the estimate, space later attempts farther apart, and stop extra checks once a complete nightly for that day is found. Preserve the selected regular interval and keep portable copies free of scheduled tasks.
 
 **Icons:** Segoe Fluent Icons glyphs only (`FontIcon`), 14px in buttons, 24px in the status badge. The app icon is generated by `tools/make_icons.py`: a flat Fluent-style orange squircle (soft gradient, no glossy rim, very light shadow), white rounded arrow into a tray, small crescent moon ("nightly") at ≥64px; December swaps in a Santa-hat variant. The script also writes `Assets/app-logo.png` (title bar and dialogs). Keep file names `app.ico` / `app-christmas.ico` / `app-logo.png` (CI, installer and the app reference them).
 

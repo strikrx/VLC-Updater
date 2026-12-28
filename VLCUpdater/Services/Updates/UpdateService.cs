@@ -59,6 +59,7 @@ public sealed partial class UpdateService
                 folders.Sort((x, y) => string.CompareOrdinal(y, x));
 
                 (_baseUrl, _baseArch) = (url, arch);
+                Nightly.Observe(folders);
                 return folders;
             }
             catch (HttpRequestException ex) when (ex.StatusCode is not null)

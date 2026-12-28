@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using VLCUpdater.Services;
 
@@ -6,6 +7,24 @@ namespace VLCUpdater.Views;
 public sealed partial class BuildTiles : UserControl
 {
     public BuildTiles() => InitializeComponent();
+
+    private bool? _compact;
+
+    private void Layout_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Keep build numbers readable when the navigation pane or a narrow window reduces the space.
+        var compact = e.NewSize.Width < AppConfig.TileCompactWidth;
+        if (_compact == compact) return;
+        _compact = compact;
+        Layout.ColumnDefinitions[0].Width = new GridLength(compact ? 1 : 1.05, GridUnitType.Star);
+        Layout.ColumnDefinitions[1].Width = new GridLength(compact ? 1 : 1.05, GridUnitType.Star);
+        Layout.ColumnDefinitions[2].Width = compact ? new GridLength(0) : new GridLength(0.9, GridUnitType.Star);
+        Layout.RowSpacing = compact ? 12 : 0;
+        Grid.SetColumn(Behind, compact ? 0 : 2);
+        Grid.SetRow(Behind, compact ? 1 : 0);
+        Grid.SetColumnSpan(Behind, compact ? 2 : 1);
+        Behind.Margin = compact ? new Thickness(0) : new Thickness(12, 0, 0, 0);
+    }
 
     public void SetInstalled(string? folder, VlcArch? arch)
     {

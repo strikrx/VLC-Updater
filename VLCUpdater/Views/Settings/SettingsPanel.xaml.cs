@@ -176,7 +176,8 @@ public sealed partial class SettingsPanel : UserControl
         var mica = MicaController.IsSupported();
         foreach (var (key, name, ok) in new[]
                  {
-                     ("default", "Default", true), ("alt", "Default Alt", true), ("mica", "Mica", mica), ("micaalt", "Mica Alt", mica)
+                     ("alt", "Solid black", true), ("default", "Acrylic", DesktopAcrylicController.IsSupported()),
+                     ("mica", "Mica", mica), ("micaalt", "Mica Alt", mica)
                  })
             BackdropPicker.Items.Add(new ComboBoxItem { Content = ok ? name : name + " (not available on this PC)", Tag = key, IsEnabled = ok });
         var items = BackdropPicker.Items.OfType<ComboBoxItem>().ToList();

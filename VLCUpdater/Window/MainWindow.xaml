@@ -45,11 +45,6 @@
             </NavigationView.FooterMenuItems>
 
             <Grid Padding="20,4,20,16" RowSpacing="12">
-                <Grid.ChildrenTransitions>
-                    <TransitionCollection>
-                        <EntranceThemeTransition IsStaggeringEnabled="True" FromVerticalOffset="18" />
-                    </TransitionCollection>
-                </Grid.ChildrenTransitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
