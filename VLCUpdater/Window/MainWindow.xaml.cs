@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Format.ApplyPreferences(_state);
         Nightly.Restore(_state.NightlyPublishMinutesUtc);
         Title = AppConfig.AppName;
         Strings.Expert = _state.ExpertMode;
@@ -105,6 +106,7 @@ public sealed partial class MainWindow : Window
         Settings.CheckIntervalChanged += (_, _) => ApplyCheckInterval();
         Settings.ResetRequested += async (_, _) => await ResetSettingsAsync();
         Settings.HighlightChanged += (_, _) => RefreshHighlight();
+        Settings.DisplayChanged += (_, _) => RefreshDisplayPreferences();
         Settings.RebuildCacheRequested += async (_, _) => await RunGuardedAsync(RebuildPluginCacheAsync);
         Builds.UnskipRequested += async (_, _) => await ClearSkipAsync();
         Builds.ActivityClearRequested += OnActivityClearRequested;
@@ -178,6 +180,16 @@ public sealed partial class MainWindow : Window
                 await RunGuardedAsync(() => InstallBuildAsync(waiting));
             LaunchIntent.Current = new LaunchIntent.None();
         };
+    }
+
+    private void RefreshDisplayPreferences()
+    {
+        Format.ApplyPreferences(_state);
+        Tiles.SetInstalled(_state.InstalledBuild, ArchInfo.ParseKey(_state.InstalledArch));
+        if (_latest is { } latest) Tiles.SetLatest(latest);
+        Actions.SetLastChecked(_state.LastChecked);
+        Builds.Refresh();
+        Settings.SetBackgroundStatus(BackgroundCheck.Describe(_state));
     }
 
     /// <summary>"Skip this build": remember it, so neither auto-update nor "Update now" offers it again.</summary>

@@ -16,7 +16,7 @@ namespace VLCUpdater.Services;
 public static class ScheduledTask
 {
     /// <summary>Creates or replaces the task. Throws if Windows refuses, so the caller can report it.</summary>
-    public static void Create(string name, string exePath, string arguments, TimeSpan every, int? publishMinutesUtc)
+    public static void Create(string name, string exePath, string arguments, TimeSpan every, int? publishMinutesUtc, bool dynamic)
     {
         var user = SecurityElement.Escape(WindowsIdentity.GetCurrent().Name);
         var exe = SecurityElement.Escape($"\"{exePath}\"");
@@ -27,6 +27,15 @@ public static class ScheduledTask
         var jitter = Math.Max(1, (int)AppConfig.BackgroundJitter.TotalMinutes);
         var start = DateTime.Now.AddMinutes(Random.Shared.Next(1, jitter + 1))
             .ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+        var hourlyStart = DateTime.ParseExact(start, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)
+            .AddMinutes(30).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+        var hourly = dynamic ? $"""
+            <TimeTrigger>
+              <Repetition><Interval>PT1H</Interval></Repetition>
+              <StartBoundary>{hourlyStart}</StartBoundary>
+              <Enabled>true</Enabled>
+            </TimeTrigger>
+            """ : "";
 
         // "Z" boundaries are UTC, so they follow VideoLAN and not this PC's time zone or DST.
         static string Daily(string boundary) =>
@@ -45,6 +54,7 @@ public static class ScheduledTask
               </RegistrationInfo>
               <Triggers>
                 {daily}
+                {hourly}
                 <LogonTrigger>
                   <Enabled>true</Enabled>
                   <UserId>{user}</UserId>

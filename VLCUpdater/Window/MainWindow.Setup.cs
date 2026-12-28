@@ -27,6 +27,7 @@ public sealed partial class MainWindow
         var backgroundAvailable = !Portable.IsPortable && SelfUpdater.IsInstalledCopy();
         background.IsEnabled = backgroundAvailable;
         var self = Switch("Update the Updater automatically", _state.AutoUpdateSelf);
+        var clock = Switch("Use 24-hour time", _state.Use24HourTime);
         var ytDlp = Switch("Use yt-dlp features (if installed)", _state.YtDlpEnabled);
         var installer = new InstallerOptions();
         installer.Load(_state.RunInstallerMyself, _state.KeepInstallerIn);
@@ -57,6 +58,7 @@ public sealed partial class MainWindow
             ? "Get a notification when the app is closed. You can leave this off."
             : Strings.BackgroundInstalledOnly));
         panel.Children.Add(Option(self, "Keeps VLC Updater current when a new version is available."));
+        panel.Children.Add(Option(clock, "Off uses 12-hour time with AM and PM."));
         panel.Children.Add(new Expander
         {
             Header = "More options",
@@ -86,11 +88,13 @@ public sealed partial class MainWindow
             _state.KeepInstallerIn = installer.KeepIn;
             _state.BackgroundCheck = background.IsOn;
             _state.AutoUpdateSelf = self.IsOn;
+            _state.Use24HourTime = clock.IsOn;
             _state.YtDlpEnabled = ytDlp.IsOn;
             _state.YtDlpAsked = true;
             if (accent.SelectedIndex >= 0) _state.AccentColor = accents[accent.SelectedIndex];
         }
         StateStore.Save(_state);
+        RefreshDisplayPreferences();
         Settings.Load(_state);
         ApplyAccent();
         if (_started && finished) await ApplyYtDlpEnabledAsync();

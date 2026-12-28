@@ -147,6 +147,7 @@ public static class AppConfig
     public const string Aumid = "StrikerXR.VlcUpdater";
     public const string Protocol = "vlcupdater";
     public const int BackgroundEveryHours = 6;
+    public static readonly TimeSpan BackgroundSelfCheckInterval = TimeSpan.FromHours(6);
     public static readonly ImmutableArray<int> BackgroundIntervalChoices = [1, 3, 6, 12, 24];
     public static readonly TimeSpan BackgroundMaxDuration = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan BackgroundTaskTimeout = TimeSpan.FromMinutes(5);

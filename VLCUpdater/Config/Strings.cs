@@ -232,7 +232,7 @@ public static class Strings
     public const string SkippedFromToastTitle = "Build skipped";
     public static string SkippedFromToast(string build) => $"{build} was skipped. You'll be told about the next nightly.";
     public const string SnoozedTitle = "Reminder set";
-    public static string SnoozedDetail(DateTime until) => $"The next reminder comes after {until:MMM d, HH:mm}.";
+    public static string SnoozedDetail(DateTime until) => $"The next reminder comes after {until:MMM d}, {Format.Time(until)}.";
 
     // ---- background check (Settings card + the headless run) ----
     public const string BackgroundActivity = "Background check";
@@ -243,7 +243,7 @@ public static class Strings
     public const string BackgroundCheckDone = "Background check done";
     public static string BackgroundEvery(int hours) => hours == 24 ? "Once a day" : hours == 1 ? "Every hour" : $"Every {hours} hours";
     public static string BackgroundPublishTime(DateTime local) =>
-        $"Extra checks near {local:HH:mm} local time until a new nightly is found.";
+        $"Extra checks near {Format.Time(local)} local time until a new nightly is found.";
     public static string BackgroundLastRun(DateTime when, string? result) =>
         $"Last check {Format.When(when)}{(string.IsNullOrWhiteSpace(result) ? "" : Format.Dot + result)}";
     public static string BackgroundUpToDate(string folder) => $"up to date ({folder})";
@@ -252,7 +252,7 @@ public static class Strings
     public static string BackgroundUpdaterOnly(Version v) => $"Updater {Net.Label(v)} available";
     public static string BackgroundBothReady(string folder, Version v) => $"{folder} and Updater {Net.Label(v)} available";
     public const string BackgroundNoVlc = "VLC not found, so there is nothing to compare";
-    public static string BackgroundPaused(DateTime until) => $"paused until {until:MMM d, HH:mm}";
+    public static string BackgroundPaused(DateTime until) => $"paused until {until:MMM d}, {Format.Time(until)}";
     public static string BackgroundFailed(string why) => $"couldn't check: {why}";
     public static string BackgroundTaskFailed(string why) => $"Couldn't set up background checks: {why}";
 
@@ -300,8 +300,8 @@ public static class Strings
     public static string ActivityLine(ActivityEntry e) => Format.Join(Format.Stamp(e.When), e.Title, e.Detail);
     public const string PausedTitle = "Updates paused";
     public static string PausedDetail(string folder, DateTime until) =>
-        $"{folder} is ready. Automatic installs are paused until {until:MMM d, HH:mm}. Press Update now to install it.";
-    public static string PausedUntil(DateTime until) => $"Paused until {until:MMM d, HH:mm}. Update now still installs.";
+        $"{folder} is ready. Automatic installs are paused until {until:MMM d}, {Format.Time(until)}. Press Update now to install it.";
+    public static string PausedUntil(DateTime until) => $"Paused until {until:MMM d}, {Format.Time(until)}. Update now still installs.";
     public const string PauseOff = "Not paused";
     public static string PauseChoice(int days) => days == 1 ? "1 day" : $"{days} days";
     public const string PauseOffHint = "Holds automatic installs for the time you pick. Update now still installs.";

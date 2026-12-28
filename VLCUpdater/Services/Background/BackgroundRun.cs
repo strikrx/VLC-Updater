@@ -79,15 +79,17 @@ public static class BackgroundRun
             };
             if (prefetch && self is { InstallerUrl.Length: > 0 })
                 await SelfUpdater.PrefetchAsync(self, ct).ConfigureAwait(false);
+            state.LastBackgroundSelfCheck = DateTime.UtcNow;
             return self;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch { return null; } // GitHub unreachable or rate-limited: the VLC check still counts
     }
 
-    private static async Task<BackgroundResult> UpdaterOnlyAsync(Task<SelfUpdateInfo?> selfTask)
+    private static async Task<BackgroundResult> UpdaterOnlyAsync(Task<SelfUpdateInfo?> selfTask, bool notify)
     {
         var self = await selfTask.ConfigureAwait(false);
+        if (notify && self is not null) AnnounceSelf(self);
         return self is null
             ? new BackgroundQuiet(Strings.BackgroundNoVlc)
             : new BackgroundNews(Strings.BackgroundUpdaterOnly(self.Version));
@@ -96,15 +98,18 @@ public static class BackgroundRun
     private static async Task<BackgroundResult> CheckAsync(AppState state, bool notify, CancellationToken ct)
     {
         // 1) This updater, running alongside the VLC check so a short background run finishes sooner.
-        var selfTask = CheckSelfAsync(state, ct);
+        var checkSelf = !notify || !state.DynamicBackground ||
+                        state.LastBackgroundSelfCheck is not { } last ||
+                        DateTime.UtcNow - last >= AppConfig.BackgroundSelfCheckInterval;
+        var selfTask = checkSelf ? CheckSelfAsync(state, ct) : Task.FromResult<SelfUpdateInfo?>(null);
 
         // 2) The VLC nightly for the CPU type we manage.
         var vlc = VlcLocator.Find();
-        if (vlc is null || state.InstalledBuild is null) return await UpdaterOnlyAsync(selfTask).ConfigureAwait(false);
+        if (vlc is null || state.InstalledBuild is null) return await UpdaterOnlyAsync(selfTask, notify).ConfigureAwait(false);
 
         var target = ArchInfo.ParseKey(state.ArchOverride) ?? vlc.Arch ?? ArchInfo.Native;
         if (!ArchInfo.Supported.Contains(target)) target = ArchInfo.Native;
-        if (vlc.Arch is { } have && have != target) return await UpdaterOnlyAsync(selfTask).ConfigureAwait(false);
+        if (vlc.Arch is { } have && have != target) return await UpdaterOnlyAsync(selfTask, notify).ConfigureAwait(false);
 
         var svc = new UpdateService { Arch = target };
         var folders = await svc.ListFoldersAsync(ct).ConfigureAwait(false);
@@ -115,6 +120,7 @@ public static class BackgroundRun
 
         if (string.CompareOrdinal(state.InstalledBuild, latest.Folder) >= 0)
         {
+            if (notify && self is not null) AnnounceSelf(self);
             var current = Strings.BackgroundUpToDate(latest.Folder);
             return self is null ? new BackgroundQuiet(current) : new BackgroundNews(current);
         }
@@ -141,6 +147,22 @@ public static class BackgroundRun
                 ? Strings.BackgroundBothReady(latest.Folder, self.Version)
                 : Strings.BackgroundNewNightly(latest.Folder, preCached);
         return new BackgroundNews(summary);
+    }
+
+    private static void AnnounceSelf(SelfUpdateInfo self)
+    {
+        var state = StateStore.Load();
+        if (!state.BackgroundCheck || BackgroundCheck.IsSnoozed(state) ||
+            state.LastNotifiedSelfVersion == self.Version.ToString() ||
+            ((self.Flags & (ReleaseFlags.Force | ReleaseFlags.Security)) == 0 &&
+             state.SelfUpdateLaterVersion == self.Version.ToString())) return;
+
+        if (!Toast.Show("vnu-self", "vnu", Strings.SelfUpdateNotificationTitle,
+                Strings.SelfUpdateNotificationBody(self.Version) + (self.PreRelease ? " (pre-release)" : ""),
+                (Strings.UpdateNow, $"{Protocol}:update"))) return;
+
+        state.LastNotifiedSelfVersion = self.Version.ToString();
+        StateStore.Save(state);
     }
 
     /// <summary>
@@ -196,6 +218,8 @@ public static class BackgroundRun
         if (!state.BackgroundCheck) return;
         state.LastBackgroundRun = DateTime.Now;
         state.LastBackgroundResult = result.Summary;
+        if (observed.LastBackgroundSelfCheck is { } selfChecked)
+            state.LastBackgroundSelfCheck = selfChecked;
         if (observed.LastBackgroundVlcBuild is { } build &&
             observed.NightlyPublishMinutesUtc is { } minutes)
         {

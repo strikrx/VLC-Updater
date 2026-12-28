@@ -32,7 +32,7 @@ public static class BackgroundCheck
     /// <summary>What the task has to be built with. A different value in AppState means the task is stale.</summary>
     public static string Signature(AppState state)
     {
-        try { return $"smart1|{Interval(state)}h|{PublishMinutes(state)}|{ExePath}|{Net.CurrentVersion}"; }
+        try { return $"smart2|{Interval(state)}h|{state.DynamicBackground}|{PublishMinutes(state)}|{ExePath}|{Net.CurrentVersion}"; }
         catch { return ""; }
     }
 
@@ -47,10 +47,12 @@ public static class BackgroundCheck
     {
         if (!state.BackgroundCheck) return false;
         var recent = Nightly.RecentSlot(utcNow, PublishMinutes(state));
-        if (recent is not { } slot || state.LastBackgroundRun is not { } last) return true;
+        if (state.LastBackgroundRun is not { } last) return true;
 
         var lastUtc = last.ToUniversalTime();
         if (lastUtc > utcNow) return true; // the clock changed
+        if (recent is not { } slot)
+            return !state.DynamicBackground || utcNow - lastUtc >= TimeSpan.FromMinutes(40);
         if (lastUtc >= slot.Slot) return false; // this slot already ran
 
         var published = state.LastBackgroundVlcBuild;
@@ -63,12 +65,12 @@ public static class BackgroundCheck
     // ---------- turn on / off / keep in line ----------
 
     /// <summary>Creates the scheduled task and the notification registration. Safe to call repeatedly.</summary>
-    public static void Enable(int hours, int? publishMinutesUtc, bool replacing)
+    public static void Enable(int hours, int? publishMinutesUtc, bool dynamic, bool replacing)
     {
         try
         {
             Toast.Register();
-            ScheduledTask.Create(TaskName, ExePath, Flag, TimeSpan.FromHours(hours), publishMinutesUtc);
+            ScheduledTask.Create(TaskName, ExePath, Flag, TimeSpan.FromHours(hours), publishMinutesUtc, dynamic);
         }
         catch
         {
@@ -108,7 +110,7 @@ public static class BackgroundCheck
             return want;
         }
 
-        Enable(Interval(state), PublishMinutes(state), state.BackgroundTaskSignature is not null);
+        Enable(Interval(state), PublishMinutes(state), state.DynamicBackground, state.BackgroundTaskSignature is not null);
         return want;
     }
 
@@ -129,6 +131,7 @@ public static class BackgroundCheck
         };
         if (IsSnoozed(state)) lines.Add(Strings.SnoozedDetail(state.BackgroundSnoozeUntil!.Value));
         lines.Add(Strings.BackgroundPublishTime(Nightly.PublishLocal(PublishMinutes(state))));
+        if (state.DynamicBackground) lines.Add("Dynamic checks also run hourly during the day.");
         return string.Join("\n", lines);
     }
 }

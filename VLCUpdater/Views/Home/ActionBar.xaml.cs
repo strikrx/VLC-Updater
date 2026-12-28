@@ -58,7 +58,7 @@ public sealed partial class ActionBar : UserControl
     {
         LastCheckedText.Text = _lastChecked is { } v ? Strings.LastChecked(v) : "";
         // Hovering still gives the exact time.
-        ToolTipService.SetToolTip(LastCheckedText, _lastChecked is { } at ? at.ToString("f") : null);
+        ToolTipService.SetToolTip(LastCheckedText, _lastChecked is { } at ? Format.Stamp(at) : null);
     }
 
     private void PrimaryButton_Click(object sender, RoutedEventArgs e) => PrimaryClicked?.Invoke(this, EventArgs.Empty);

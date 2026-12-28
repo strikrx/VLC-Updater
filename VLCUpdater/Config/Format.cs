@@ -7,13 +7,34 @@ public static class Format
 {
     public const string Dot = "  \u00B7  ";
 
+    public static bool Use24HourTime { get; set; }
+    public static bool ReadableBuildDates { get; set; }
+    public static bool LocalBuildDates { get; set; }
+
+    public static string Time(DateTime t) =>
+        t.ToString(Use24HourTime ? "HH:mm" : "h:mm tt", CultureInfo.InvariantCulture);
+
+    public static void ApplyPreferences(Services.AppState state)
+    {
+        Use24HourTime = state.Use24HourTime;
+        ReadableBuildDates = state.ReadableBuildDates;
+        LocalBuildDates = state.LocalBuildDates;
+    }
+
     /// <summary>Folder names are UTC; shown in local time. "20261021-0426" -> "Oct 20, 2026 · 21:26" at UTC-7 (empty if it isn't a build folder name).</summary>
     public static string Pretty(string? folder) =>
         folder is not null &&
         DateTime.TryParseExact(folder, "yyyyMMdd-HHmm", CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
-            ? d.ToLocalTime().ToString("MMM d, yyyy \u00B7 HH:mm", CultureInfo.InvariantCulture)
+            ? BuildStamp(d)
             : "";
+
+    private static string BuildStamp(DateTime utc)
+    {
+        var d = ReadableBuildDates && !LocalBuildDates ? utc : utc.ToLocalTime();
+        var day = d.ToString(ReadableBuildDates ? "MMMM d, yyyy" : "MMM d, yyyy", CultureInfo.InvariantCulture);
+        return $"{day} · {Time(d)}";
+    }
 
     /// <summary>"Today 14:02", "Yesterday 09:10", or "Nov 28, 14:02" for anything older.</summary>
     public static string When(DateTime t)
@@ -21,16 +42,16 @@ public static class Format
         var days = (DateTime.Today - t.Date).Days;
         return days switch
         {
-            0 => $"Today {t:HH:mm}",
-            1 => $"Yesterday {t:HH:mm}",
-            < 7 => $"{t:dddd} {t:HH:mm}",
+            0 => $"Today {Time(t)}",
+            1 => $"Yesterday {Time(t)}",
+            < 7 => $"{t:dddd} {Time(t)}",
             _ => Stamp(t)
         };
     }
 
     /// <summary>"Nov 28, 14:02", with the year when it isn't this year (so 2026 and 2027 don't look alike).</summary>
     public static string Stamp(DateTime t) =>
-        t.ToString(t.Year == DateTime.Today.Year ? "MMM d, HH:mm" : "MMM d yyyy, HH:mm", CultureInfo.InvariantCulture);
+        $"{t.ToString(t.Year == DateTime.Today.Year ? "MMM d" : "MMM d yyyy", CultureInfo.InvariantCulture)}, {Time(t)}";
 
     /// <summary>"Nov 30, 2026" for a release date.</summary>
     public static string Day(DateTimeOffset t) => t.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture);

@@ -39,6 +39,7 @@ public sealed partial class SettingsPanel : UserControl
     public event EventHandler? BackgroundCheckNowRequested;
 
     public event EventHandler? HighlightChanged;
+    public event EventHandler? DisplayChanged;
     public event EventHandler<bool>? NoiseChanged;
     public event EventHandler<bool>? SnowChanged;
     public void ShowSnow(bool on) => SnowRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -76,6 +77,19 @@ public sealed partial class SettingsPanel : UserControl
         });
         SelfRow.Toggled += (_, _) => Save(s => s.AutoUpdateSelf = SelfRow.IsOn);
         WhatsNewRow.Toggled += (_, _) => Save(s => s.ShowWhatsNew = WhatsNewRow.IsOn);
+        ClockRow.Toggled += (_, _) => ChangeDisplay(s => s.Use24HourTime = ClockRow.IsOn);
+        ReadableRow.Toggled += (_, _) =>
+        {
+            LocalRow.Visibility = ReadableRow.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            ChangeDisplay(s => s.ReadableBuildDates = ReadableRow.IsOn);
+        };
+        LocalRow.Toggled += (_, _) => ChangeDisplay(s => s.LocalBuildDates = LocalRow.IsOn);
+        DynamicRow.Toggled += (_, _) =>
+        {
+            if (_loading) return;
+            Save(s => s.DynamicBackground = DynamicRow.IsOn);
+            BackgroundIntervalChanged?.Invoke(this, _state.BackgroundEveryHours);
+        };
         PreRow.Toggled += (_, _) =>
         {
             Save(s => s.AllowPreRelease = PreRow.IsOn);
@@ -128,6 +142,11 @@ public sealed partial class SettingsPanel : UserControl
         ExpertRow.IsOn = state.ExpertMode;
         TopRow.IsOn = state.AlwaysOnTop;
         HighlightRow.IsOn = state.HighlightChanges;
+        ClockRow.IsOn = state.Use24HourTime;
+        ReadableRow.IsOn = state.ReadableBuildDates;
+        LocalRow.IsOn = state.LocalBuildDates;
+        LocalRow.Visibility = state.ReadableBuildDates ? Visibility.Visible : Visibility.Collapsed;
+        DynamicRow.IsOn = state.DynamicBackground;
         Admin.Load(Elevation.IsElevated, state.RemoveVlcShortcut);
         BuildIntervalPicker();
         BuildArchPicker();
@@ -268,6 +287,13 @@ public sealed partial class SettingsPanel : UserControl
         if (_loading) return;
         change(_state);
         StateStore.Save(_state);
+    }
+
+    private void ChangeDisplay(Action<AppState> change)
+    {
+        if (_loading) return;
+        Save(change);
+        DisplayChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // ---------- pause automatic installs ----------

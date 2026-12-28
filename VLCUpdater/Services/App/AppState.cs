@@ -19,6 +19,12 @@ public sealed class AppState
     /// <summary>CPU type of <see cref="PreviousBuild"/> ("x64" / "arm64"). "Undo last update" only goes back to the same CPU type.</summary>
     public string? PreviousArch { get; set; }
     public DateTime? LastChecked { get; set; }
+    /// <summary>Use a 24-hour clock in displayed times. The default is 12 hours.</summary>
+    public bool Use24HourTime { get; set; }
+    /// <summary>Beta: show build timestamps as full dates.</summary>
+    public bool ReadableBuildDates { get; set; }
+    /// <summary>Convert readable build dates from UTC to the computer's time zone.</summary>
+    public bool LocalBuildDates { get; set; }
 
     // ---- settings (all shown in the Settings tab) ----
     /// <summary>true = install VLC updates as soon as the app opens; false = show "Update now" first.</summary>
@@ -60,6 +66,8 @@ public sealed class AppState
     public bool AllowPreRelease { get; set; }
     /// <summary>OFF by default. true = a per-user scheduled task notifies about new nightlies.</summary>
     public bool BackgroundCheck { get; set; }
+    /// <summary>Check hourly between regular checks and more frequently near publication.</summary>
+    public bool DynamicBackground { get; set; }
     /// <summary>Hours between background checks. Clamped on use (see <see cref="AppConfig.BackgroundIntervalChoices"/>).</summary>
     public int BackgroundEveryHours { get; set; } = AppConfig.BackgroundEveryHours;
     /// <summary>What the scheduled task was built with (interval + exe + version). A mismatch means "recreate it".</summary>
@@ -70,6 +78,8 @@ public sealed class AppState
     public string? LastBackgroundVlcBuild { get; set; }
     /// <summary>When the background check last ran, and what it found (short line for the Settings card).</summary>
     public DateTime? LastBackgroundRun { get; set; }
+    /// <summary>Last successful background check for an updater release.</summary>
+    public DateTime? LastBackgroundSelfCheck { get; set; }
     public string? LastBackgroundResult { get; set; }
     /// <summary>"Remind me later" on a notification: stay quiet until then. Null = not snoozed.</summary>
     public DateTime? BackgroundSnoozeUntil { get; set; }

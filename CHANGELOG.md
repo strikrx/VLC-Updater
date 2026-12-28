@@ -1,11 +1,9 @@
-# What's new in 27.13
+# What's new in 27.13-r2
+
+## New
+- Choose 12-hour or 24-hour time during setup or in Settings. The default is 12-hour time.
+- Try readable build dates in Settings with the beta option. You can also show them in your local time zone.
+- Dynamic background checks look throughout the day and more often near nightly publication.
 
 ## Improved
-- Background checks retry closer to the expected nightly publication time, then spread out until a new build is available. Settings shows the expected time in your local zone.
-- First-run setup puts everyday choices on one screen. Everyone switches to the solid black Default background once. Acrylic remains available as Alt.
-- Default and Alt backgrounds now have adjustable opacity. Alt also has tint and luminosity sliders.
-- The window opens with a short animation when Windows animations are enabled. Build tiles reflow in narrow windows.
-- The next nightly estimate now uses recent VideoLAN publish times and ignores unusually early or late builds.
-- What's new can show corrections made to this version's changelog after release. The included copy is used offline.
-- Action buttons take up less space in narrow windows.
-- The website is easier to navigate with a keyboard.
+- Background checks avoid repeated updater requests during dynamic checks and notify you when only the updater has an update.

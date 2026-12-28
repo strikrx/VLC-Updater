@@ -68,6 +68,9 @@
                         </Button.Flyout>
                     </Button>
                     <v:ToggleRow x:Name="HighlightRow" Glyph="&#xE7E6;" Title="Highlight changed digits" />
+                    <v:ToggleRow x:Name="ClockRow" Glyph="&#xE823;" Title="Use 24-hour time" Hint="Off uses 12-hour time with AM and PM." />
+                    <v:ToggleRow x:Name="ReadableRow" Glyph="&#xE8A5;" Title="Readable build dates (beta)" Hint="Show full dates for build timestamps." />
+                    <v:ToggleRow x:Name="LocalRow" Glyph="&#xE909;" Title="Use local time for build dates" Hint="Off shows readable build dates in UTC." Visibility="Collapsed" />
                     <v:ToggleRow x:Name="NoiseRow" Glyph="&#xE71C;" Title="Hide merges and translations" Hint="Applies to the commit list." />
                     <v:ToggleRow x:Name="SnowRow" Glyph="&#xE9CA;" Title="Holiday snow" Hint="Only listed during the season." Visibility="Collapsed" />
                     <v:ToggleRow x:Name="ExpertRow" Glyph="&#xE943;" Title="Expert mode" Hint="Technical wording and full error output." />
@@ -91,6 +94,7 @@
                     <TextBlock x:Name="BgStatusText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
                     <StackPanel x:Name="BgOptions" Spacing="8">
                         <ComboBox x:Name="BgIntervalPicker" Header="How often" HorizontalAlignment="Stretch" SelectionChanged="BgIntervalPicker_SelectionChanged" />
+                        <v:ToggleRow x:Name="DynamicRow" Glyph="&#xE895;" Title="Dynamic checks" Hint="Also check hourly during the day and more often near nightly publication." />
                         <HyperlinkButton x:Name="BgNowLink" Content="Run a check now" Click="BgNowLink_Click" Padding="0,2" />
                     </StackPanel>
                 </StackPanel>
