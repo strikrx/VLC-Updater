@@ -166,20 +166,20 @@ If VLC is already installed via Snap:
 sudo snap refresh vlc --channel=latest/edge
 ```
 
-<details>
-<summary><b>macOS 27.10 (final, unsupported, untested)</b></summary>
+
+<b>macOS 27.13r2</b>
 
 <br>
 
-**[Download VLC Updater 27.10 for macOS](https://github.com/strikrx/VLC-Updater/releases/tag/v27.10)** — macOS 13 or newer.
+**[Download VLC Updater 27.14 for macOS](https://github.com/strikrx/VLC-Updater/releases/tag/v27.14)** — macOS 13 or newer.
 
 | Your Mac | File |
 |:---|:---|
-| Apple Silicon (M1 or newer) | [`VLCUpdater-macOS-27.10-arm64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.10/VLCUpdater-macOS-27.10-arm64.dmg) |
-| Intel | [`VLCUpdater-macOS-27.10-x86_64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.10/VLCUpdater-macOS-27.10-x86_64.dmg) |
+| Apple Silicon (M1 or newer) | [`VLCUpdater-macOS-27.14-arm64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.14/VLCUpdater-macOS-27.14-arm64.dmg) |
+| Intel | [`VLCUpdater-macOS-27.14-x86_64.dmg`](https://github.com/strikrx/VLC-Updater/releases/download/v27.14/VLCUpdater-macOS-27.14-x86_64.dmg) |
 
 > [!IMPORTANT]
-> **The macOS app is not supported and has not been tested.** It was only ever designed for one release. No security updates are planned. A further macOS build may be issued only if a VLC change breaks the app.
+> **The macOS app is not updated often and is not supported and has not been tested.** It was only ever designed for one release. No security updates are planned.
 
 1. Open the file and drag **VLC Updater** to Applications.
 2. The app is not notarized. After the first blocked launch, open **System Settings → Privacy & Security** and choose **Open Anyway**.
