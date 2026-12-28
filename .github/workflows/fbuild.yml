@@ -1,0 +1,2136 @@
+name: Full Build & Max Tests
+
+# Deep verification companion to build.yml.
+# Manual only: Actions > Full Build & Max Tests > Run workflow.
+# Defaults to "Full verify only (publishes nothing)" so you can safely run max tests anytime.
+# If you choose a Release/Draft/Pre-release mode, publishing is strictly gated on all checks passing.
+run-name: >-
+  ${{
+    format('{0} · {1} · {2}{3}{4} · MAX',
+      inputs.version_label
+        && (startsWith(inputs.version_label, 'v') && inputs.version_label || format('v{0}', inputs.version_label))
+        || format('#{0}', github.run_number),
+      startsWith(inputs.mode, 'Publish a pre-release') && 'Pre-release'
+        || startsWith(inputs.mode, 'Publish a release') && 'Release'
+        || startsWith(inputs.mode, 'Draft pre-release') && 'Draft pre-release'
+        || startsWith(inputs.mode, 'Draft release') && 'Draft release'
+        || 'Full Verify',
+      inputs.build == 'x64 + ARM64' && 'x64 + ARM64' || 'x64',
+      (github.event.repository.default_branch && github.ref_name != github.event.repository.default_branch)
+        && format(' · {0}', github.ref_name) || '',
+      startsWith(inputs.urgency, 'Required security') && ' · Required security'
+        || startsWith(inputs.urgency, 'Required') && ' · Required'
+        || startsWith(inputs.urgency, 'Security') && ' · Security'
+        || ''
+    )
+  }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "🚀 What should this run do?"
+        type: choice
+        required: true
+        default: "Full verify only (publishes nothing)"
+        options:
+          - "Full verify only (publishes nothing)"
+          - "Publish a release"
+          - "Publish a pre-release (the self-updater skips it by default)"
+          - "Draft release (review it before it goes live)"
+          - "Draft pre-release"
+      build:
+        description: "💻 Which PCs?"
+        type: choice
+        default: "x64 + ARM64"
+        options:
+          - "x64 + ARM64"
+          - "x64 only (faster)"
+      strict_warnings:
+        description: "🛑 Fail on compiler warnings, format diffs, or any NuGet vulnerability"
+        type: boolean
+        default: false
+      arm64_strict:
+        description: "🧱 Fail the whole run / block release if ARM64 build or native test fails"
+        type: boolean
+        default: false
+      run_arm64_native:
+        description: "🦾 Run native ARM64 installer & runtime tests on windows-11-arm"
+        type: boolean
+        default: true
+      run_upgrade_from_latest:
+        description: "⬆️ Test real upgrade from the previous live GitHub release"
+        type: boolean
+        default: true
+      run_soak_tests:
+        description: "🔥 Run extended soak/stress cycles (takes longer, catches flakiness)"
+        type: boolean
+        default: true
+      launch_observe_seconds:
+        description: "⏱️ How long to observe each launched app instance for crashes (seconds)"
+        type: choice
+        default: "25"
+        options:
+          - "15"
+          - "25"
+          - "45"
+          - "60"
+      version_label:
+        description: "🏷️ Version for the run title (optional — leave blank to read VERSION)"
+        type: string
+        default: ""
+      notes:
+        description: "📝 Extra note for the release notes (optional)"
+        type: string
+        default: ""
+      urgency:
+        description: "⏰ How important is this update?"
+        type: choice
+        default: "Normal"
+        options:
+          - "Normal"
+          - "Security (keeps asking after Later)"
+          - "Required (must update to keep using the app)"
+          - "Required security update"
+      delivery:
+        description: "📦 How should users get it?"
+        type: choice
+        default: "Standard"
+        options:
+          - "Standard"
+          - "Always show What's new first"
+          - "Quiet (no pop-up)"
+          - "Manual download from GitHub only (rare)"
+      clear_data:
+        description: "🧹 Wipe the updater's saved data (breaking config changes)"
+        type: boolean
+        default: false
+      recache:
+        description: "♻️ Re-download cached VLC installers"
+        type: boolean
+        default: false
+
+  # Optional: uncomment for an automatic Sunday deep verification run.
+  # schedule:
+  #   - cron: "0 7 * * 0"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: false
+  DOTNET_CLI_FORCE_UTF8_ENCODING: true
+  APP_UNINSTALL_GUID: "{B3F1C2A4-7D5E-4A9B-9C21-5E8F0A6D1B77}_is1"
+  APP_INSTALL_LEAF: "Programs\\VLC Updater"
+  APP_EXE_NAME: "VLCUpdater.exe"
+
+jobs:
+  # =============================================================================================
+  # 1. PREFLIGHT — Version, changelog, repo hygiene, tag consistency, Inno Setup & prev release
+  # =============================================================================================
+  preflight:
+    name: 1 · Preflight & repo hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      app: ${{ steps.v.outputs.app }}
+      num: ${{ steps.v.outputs.num }}
+      tag: ${{ steps.v.outputs.tag }}
+      status: ${{ steps.v.outputs.status }}
+      matrix: ${{ steps.v.outputs.matrix }}
+      arm64: ${{ steps.v.outputs.arm64 }}
+      release: ${{ steps.v.outputs.release }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      draft: ${{ steps.v.outputs.draft }}
+      prev_tag: ${{ steps.v.outputs.prev_tag }}
+      prev_x64_asset: ${{ steps.v.outputs.prev_x64_asset }}
+      inno_url: ${{ steps.inno.outputs.url }}
+      inno_name: ${{ steps.inno.outputs.name }}
+      inno_digest: ${{ steps.inno.outputs.digest }}
+    steps:
+      - uses: actions/checkout@main
+        with:
+          fetch-depth: 0
+
+      - name: Resolve & validate VERSION and CHANGELOG
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode || 'Full verify only (publishes nothing)' }}
+          VERSION_LABEL: ${{ inputs.version_label }}
+          WANT_ARM64: ${{ (inputs.build || 'x64 + ARM64') == 'x64 + ARM64' }}
+          STRICT: ${{ inputs.strict_warnings == true }}
+        run: |
+          set -euo pipefail
+
+          [[ -f VERSION ]] || { echo "::error::VERSION file is missing"; exit 1; }
+          ver=$(sed '1s/^\xEF\xBB\xBF//' VERSION | tr -d '[:space:]')
+          if ! [[ "$ver" =~ ^[0-9]+\.[0-9]+(\.[1-9][0-9]*)?(-r[1-9][0-9]*)?$ ]]; then
+            echo "::error file=VERSION::VERSION must look like 27.1, 27.1.1 or 27.1-r2 (got '$ver')"; exit 1
+          fi
+
+          if [[ -n "$VERSION_LABEL" ]]; then
+            clean_label=${VERSION_LABEL#v}
+            clean_label=${clean_label#V}
+            if [[ "$clean_label" != "$ver" ]]; then
+              echo "::warning::Run title label '$VERSION_LABEL' does not match VERSION '$ver'."
+            fi
+          fi
+
+          numeric() {
+            local base=${1%-r*} rev=""
+            [[ "$1" == *-r* ]] && rev=${1##*-r}
+            [[ "$base" =~ ^[0-9]+\.[0-9]+\.0$ ]] && base=${base%.0}
+            if [[ -n "$rev" ]]; then
+              [[ "$base" =~ ^[0-9]+\.[0-9]+$ ]] && base=$base.0
+              echo "$base.$rev"
+            else
+              echo "$base"
+            fi
+          }
+          num=$(numeric "$ver")
+
+          WANT_RELEASE=true; PRERELEASE=false; DRAFT=false
+          case "$MODE" in
+            "Full verify only"*)       WANT_RELEASE=false ;;
+            "Publish a release")       ;;
+            "Publish a pre-release"*)  PRERELEASE=true ;;
+            "Draft release"*)          DRAFT=true ;;
+            "Draft pre-release")       PRERELEASE=true; DRAFT=true ;;
+            *) echo "::error::Unknown choice '$MODE'"; exit 1 ;;
+          esac
+
+          # Compare against latest published release.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          latest_raw="$latest"
+          latest=${latest#v}
+          [[ "$latest" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-r[0-9]+)?$ ]] || latest=""
+          latestnum=""
+          [[ -n "$latest" ]] && latestnum=$(numeric "$latest")
+
+          status=new
+          if [[ -n "$latest" ]]; then
+            if [[ "$num" == "$latestnum" ]]; then
+              status=rerun
+            elif [[ "$(printf '%s\n%s\n' "$num" "$latestnum" | sort -V | head -n1)" == "$num" ]]; then
+              status=older
+            fi
+          fi
+
+          if [[ "$status" == "older" ]]; then
+            if [[ "$WANT_RELEASE" == "true" ]]; then
+              echo "::error file=VERSION::VERSION $ver is older than latest release v$latest. Bump VERSION."
+              exit 1
+            fi
+            echo "::warning file=VERSION::VERSION $ver is older than latest release v$latest"
+          fi
+
+          # Check if the latest release actually has an x64 setup asset we can test upgrading from.
+          prev_tag=""
+          prev_x64_asset=""
+          if [[ -n "$latest_raw" ]]; then
+            prev_x64_asset=$(gh release view "$latest_raw" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[] | select(.name | test("^VLCUpdater-Setup-.*-x64\\.exe$")) | .name' 2>/dev/null | head -n1 || true)
+            if [[ -n "$prev_x64_asset" ]]; then
+              prev_tag="$latest_raw"
+            fi
+          fi
+
+          # Check default versions inside csproj and installer.iss.
+          ver_base="${ver%-r*}"
+          for f in VLCUpdater/VLCUpdater.csproj installer/installer.iss; do
+            [[ -f "$f" ]] || { echo "::error::Required file '$f' is missing"; exit 1; }
+            if ! grep -qF "$ver_base" "$f"; then
+              msg="Default version in $f doesn't match VERSION ($ver). CI overrides it, but local builds will differ."
+              if [[ "$STRICT" == "true" ]]; then
+                echo "::error file=$f::$msg"
+                exit 1
+              else
+                echo "::warning file=$f::$msg"
+              fi
+            fi
+          done
+
+          # Check CHANGELOG.md thoroughly.
+          if [[ ! -f CHANGELOG.md ]]; then
+            if [[ "$WANT_RELEASE" == "true" ]]; then
+              echo "::error::CHANGELOG.md is missing"; exit 1
+            else
+              echo "::warning::CHANGELOG.md is missing"
+            fi
+          else
+            first=$(sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' CHANGELOG.md | head -n1 || true)
+            if [[ "$first" != "# What's new in $ver" ]]; then
+              if [[ "$WANT_RELEASE" == "true" ]]; then
+                echo "::error file=CHANGELOG.md::First line must be '# What's new in $ver' (got: '$first')"; exit 1
+              else
+                echo "::warning file=CHANGELOG.md::First line is '$first' (expected '# What's new in $ver')"
+              fi
+            fi
+            non_empty_lines=$(sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' CHANGELOG.md | awk 'NR>1 && NF>0' | wc -l)
+            if [[ "$non_empty_lines" -eq 0 ]]; then
+              echo "::warning file=CHANGELOG.md::CHANGELOG.md has no body lines below the header"
+            fi
+            if grep -q '<!-- end-changelog -->' CHANGELOG.md; then
+              echo "::error file=CHANGELOG.md::Source CHANGELOG.md must not contain '<!-- end-changelog -->' (CI appends it)"
+              exit 1
+            fi
+          fi
+
+          # Check existing git tag collision when creating a brand-new release.
+          if [[ "$WANT_RELEASE" == "true" && "$status" != "rerun" ]]; then
+            if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then
+              echo "::warning::Git tag v$ver already exists locally/remotely even though release status is '$status'."
+            fi
+          fi
+
+          x64='{"arch":"x64","platform":"x64","experimental":false}'
+          arm='{"arch":"arm64","platform":"ARM64","experimental":true}'
+          if [[ "$WANT_ARM64" == "true" ]]; then
+            matrix="{\"include\":[$x64,$arm]}"
+          else
+            matrix="{\"include\":[$x64]}"
+          fi
+
+          {
+            echo "app=$ver"
+            echo "num=$num"
+            echo "tag=v$ver"
+            echo "status=$status"
+            echo "arm64=$WANT_ARM64"
+            echo "release=$WANT_RELEASE"
+            echo "prerelease=$PRERELEASE"
+            echo "draft=$DRAFT"
+            echo "matrix=$matrix"
+            echo "prev_tag=$prev_tag"
+            echo "prev_x64_asset=$prev_x64_asset"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Full Verification · VLC Updater v$ver"
+            echo ""
+            echo "| Check | Value |"
+            echo "|---|---|"
+            echo "| Version | \`$ver\` (\`$num\`) |"
+            echo "| Commit | \`${GITHUB_SHA:0:12}\` |"
+            echo "| Branch | \`$GITHUB_REF_NAME\` |"
+            echo "| Latest published | \`${latest:-none}\` |"
+            echo "| Previous x64 installer | \`${prev_x64_asset:-none}\` |"
+            echo "| Status | \`$status\` |"
+            echo "| Mode | $MODE |"
+            echo "| ARM64 | \`$WANT_ARM64\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Repository hygiene, syntax & drift checks
+        env:
+          STRICT: ${{ inputs.strict_warnings == true }}
+          EXPECTED_GUID: "B3F1C2A4-7D5E-4A9B-9C21-5E8F0A6D1B77"
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, re, sys, xml.etree.ElementTree as ET
+
+          strict = os.environ.get("STRICT") == "true"
+          expected_guid = os.environ["EXPECTED_GUID"]
+          errors = []
+          warnings = []
+
+          skip_dirs = {".git", "bin", "obj", "publish", "dist", "node_modules"}
+          all_files = []
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in skip_dirs]
+              for f in files:
+                  all_files.append(pathlib.Path(root) / f)
+
+          # 1. Conflict markers & binary-null checks in text files
+          conflict_re = re.compile(r"^(<{7} |={7}$|>{7} )", re.MULTILINE)
+          secret_patterns = [
+              ("GitHub classic PAT", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
+              ("GitHub fine-grained PAT", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{60,}\b")),
+              ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+              ("Private key block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+          ]
+          text_exts = {".cs", ".csproj", ".props", ".targets", ".iss", ".md", ".yml", ".yaml",
+                       ".json", ".xml", ".config", ".manifest", ".resx", ".slnx", ".txt", ".ps1", ".sh"}
+
+          xml_count = json_count = yaml_count = 0
+          for p in all_files:
+              ext = p.suffix.lower()
+              if ext not in text_exts and p.name not in {"VERSION"}:
+                  continue
+              raw = p.read_bytes()
+              if b"\x00" in raw:
+                  errors.append(f"{p}: unexpected NUL byte in text file")
+                  continue
+              try:
+                  text = raw.decode("utf-8-sig")
+              except UnicodeDecodeError as e:
+                  errors.append(f"{p}: invalid UTF-8 ({e})")
+                  continue
+
+              if conflict_re.search(text):
+                  errors.append(f"{p}: contains unresolved git merge conflict marker")
+
+              for label, pat in secret_patterns:
+                  if pat.search(text):
+                      errors.append(f"{p}: possible leaked secret ({label})")
+
+              # XML validation
+              if ext in {".csproj", ".props", ".targets", ".xml", ".config", ".manifest", ".resx", ".slnx"}:
+                  try:
+                      ET.fromstring(text)
+                      xml_count += 1
+                  except ET.ParseError as e:
+                      errors.append(f"{p}: invalid XML ({e})")
+
+              # JSON validation (skip comment-allowing jsonc like global/vscode if they contain //)
+              if ext == ".json":
+                  try:
+                      json.loads(text)
+                      json_count += 1
+                  except json.JSONDecodeError as e:
+                      if "//" in text and (".vscode" in p.parts or p.name == "global.json"):
+                          warnings.append(f"{p}: contains JSONC comments (skipped strict JSON check)")
+                      else:
+                          errors.append(f"{p}: invalid JSON ({e})")
+
+          # 2. YAML validation on workflows
+          try:
+              import yaml
+              for p in pathlib.Path(".github/workflows").glob("*.y*ml"):
+                  with p.open("r", encoding="utf-8-sig") as fh:
+                      yaml.safe_load(fh)
+                  yaml_count += 1
+          except ImportError:
+              warnings.append("PyYAML not installed; skipped workflow YAML parse check")
+          except Exception as e:
+              errors.append(f"Workflow YAML validation failed: {e}")
+
+          # 3. Inno Setup AppId drift check
+          iss = pathlib.Path("installer/installer.iss")
+          if iss.exists():
+              iss_text = iss.read_text(encoding="utf-8-sig", errors="replace")
+              if expected_guid.lower() not in iss_text.lower():
+                  warnings.append(
+                      f"installer/installer.iss does not reference expected AppId GUID {expected_guid}; "
+                      "update APP_UNINSTALL_GUID in fbuild.yml if you intentionally changed it."
+                  )
+              if "OutputBaseFilename" not in iss_text:
+                  warnings.append("installer/installer.iss: OutputBaseFilename directive not found")
+          else:
+              errors.append("installer/installer.iss is missing")
+
+          # 4. ReleaseTags.cs drift check (ensure CI tags exist in app code)
+          expected_tags = ["manual", "clear", "force", "security", "quiet", "notes", "recache"]
+          tag_files = [p for p in all_files if p.name == "ReleaseTags.cs"]
+          if tag_files:
+              rt_text = tag_files[0].read_text(encoding="utf-8-sig", errors="replace")
+              missing_tags = [t for t in expected_tags if t not in rt_text.lower()]
+              if missing_tags:
+                  warnings.append(f"{tag_files[0]}: tags not found in source text: {', '.join(missing_tags)}")
+              else:
+                  print(f"ReleaseTags.cs verified ({tag_files[0]}) — all {len(expected_tags)} tag families referenced.")
+          else:
+              warnings.append("ReleaseTags.cs not found (skipped tag drift check)")
+
+          # 5. Required icon asset check (supports common project layouts)
+          ico_candidates = [
+              pathlib.Path("VLCUpdater/Assets/app.ico"),
+              pathlib.Path("Assets/app.ico"),
+          ]
+          if not any(c.exists() for c in ico_candidates):
+              found_icos = [p for p in all_files if p.name.lower() == "app.ico"]
+              if not found_icos:
+                  errors.append("app.ico not found anywhere in repository")
+              else:
+                  print(f"Found app.ico at: {', '.join(str(x) for x in found_icos)}")
+          else:
+              print("Found expected app.ico asset.")
+
+          print(f"Validated {xml_count} XML, {json_count} JSON, {yaml_count} workflow YAML files across {len(all_files)} repo files.")
+          for w in warnings:
+              print(f"::warning::{w}")
+          for e in errors:
+              print(f"::error::{e}")
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as s:
+                  s.write(f"| Hygiene scan | {len(all_files)} files ({xml_count} XML, {json_count} JSON, {yaml_count} YAML) |\n")
+                  s.write(f"| Hygiene warnings / errors | `{len(warnings)}` / `{len(errors)}` |\n")
+
+          if errors or (strict and warnings):
+              sys.exit(1)
+          PY
+
+      - name: Find the newest Inno Setup (& capture digest)
+        id: inno
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          result=$(gh api 'repos/jrsoftware/issrc/releases?per_page=30' --jq '
+            [ .[] | select(.draft | not) | .assets[]
+              | . as $a
+              | (.name | capture("^innosetup-(?<v>[0-9]+(\\.[0-9]+)+)(-(?<s>[a-z]+)-(?<p>[0-9]+))?-x64\\.exe$")) as $m
+              | { url: $a.browser_download_url,
+                  digest: ($a.digest // ""),
+                  key: [ ($m.v | split(".") | map(tonumber)),
+                         (if $m.s == "alpha" then 1 elif $m.s == "beta" then 2 elif $m.s == "rc" then 3 elif $m.s then 0 else 4 end),
+                         (($m.p // "0") | tonumber) ] } ]
+            | sort_by(.key) | last // empty')
+          url=$(jq -r '.url // empty' <<< "$result")
+          digest=$(jq -r '.digest // empty' <<< "$result")
+          [[ "$url" == https://github.com/jrsoftware/issrc/* ]] || { echo "::error::Could not find an Inno Setup download"; exit 1; }
+          name=${url##*/}
+          {
+            echo "url=$url"
+            echo "name=$name"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+          echo "| Inno Setup | \`$name\` |" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$digest" ]]; then
+            echo "| Inno Setup digest | \`$digest\` |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # =============================================================================================
+  # 2. CODE AUDIT — Analyzers, formatting, Debug/Release builds, NuGet vulns, unit tests, C# scan
+  # =============================================================================================
+  code-audit:
+    name: 2 · Audit, analyzers & tests
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      APP_NUMBER: ${{ needs.preflight.outputs.num }}
+      STRICT: ${{ inputs.strict_warnings == true }}
+    steps:
+      - uses: actions/checkout@main
+
+      - uses: actions/setup-dotnet@main
+        with:
+          dotnet-version: 11.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@main
+        with:
+          path: ~\.nuget\packages
+          key: nuget-${{ runner.os }}-audit-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', '**/Directory.Build.props', '**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-audit-
+
+      - name: Record .NET SDK & runtime environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force reports | Out-Null
+          dotnet --info | Tee-Object -FilePath reports\dotnet-info.txt
+          "### .NET Environment" >> $env:GITHUB_STEP_SUMMARY
+          "``````text" >> $env:GITHUB_STEP_SUMMARY
+          (dotnet --list-sdks) >> $env:GITHUB_STEP_SUMMARY
+          "``````" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Restore & check for test projects
+        id: discover
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = "VLCUpdater/VLCUpdater.csproj"
+          $sln = Get-ChildItem -File -Filter "*.slnx" | Select-Object -First 1
+          if (-not $sln) { $sln = Get-ChildItem -File -Filter "*.sln" | Select-Object -First 1 }
+          if ($sln) { $target = $sln.Name }
+          Write-Host "Audit target: $target"
+          "target=$target" >> $env:GITHUB_OUTPUT
+
+          dotnet restore $target --nologo -v:m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Discover any test projects in the repo.
+          $testProjects = @()
+          foreach ($proj in Get-ChildItem -Recurse -Filter "*.csproj" | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }) {
+            $content = Get-Content $proj.FullName -Raw
+            if ($content -match '<IsTestProject>\s*true\s*</IsTestProject>' -or
+                $content -match 'Microsoft\.NET\.Test\.Sdk' -or
+                $content -match 'xunit|NUnit|MSTest\.TestFramework' -or
+                $proj.BaseName -match '(\.Tests?$|Tests$)') {
+              $testProjects += $proj.FullName
+            }
+          }
+          Write-Host "Discovered test projects: $($testProjects.Count)"
+          "test_count=$($testProjects.Count)" >> $env:GITHUB_OUTPUT
+          $testProjects | Set-Content reports\test-projects.txt
+
+      - name: Code formatting check (dotnet format)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $target = "${{ steps.discover.outputs.target }}"
+          dotnet format $target --verify-no-changes --no-restore --verbosity diagnostic *> reports\dotnet-format.txt
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            if ($env:STRICT -eq 'true') {
+              Get-Content reports\dotnet-format.txt -Tail 80
+              Write-Host "::error::dotnet format reported style/formatting diffs (strict_warnings=true)."
+              exit 1
+            }
+            Write-Host "::warning::dotnet format detected style/formatting differences (see reports/dotnet-format.txt)."
+            "- :warning: **Format check:** diffs found (non-blocking)" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "- :white_check_mark: **Format check:** clean" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Clean Debug build with max .NET analyzers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $argsList = @(
+            "build", "VLCUpdater/VLCUpdater.csproj",
+            "-c", "Debug",
+            "--no-restore",
+            "--no-incremental",
+            "-p:Version=$env:APP_NUMBER",
+            "-p:EnableNETAnalyzers=true",
+            "-p:AnalysisLevel=latest-recommended",
+            "-p:EnforceCodeStyleInBuild=true",
+            "-flp:logfile=reports\build-debug-warnings.log;warningsonly",
+            "--nologo", "-v:m"
+          )
+          if ($env:STRICT -eq 'true') { $argsList += "-warnaserror" }
+          & dotnet @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $warns = @()
+          if (Test-Path reports\build-debug-warnings.log) {
+            $warns = @(Get-Content reports\build-debug-warnings.log | Where-Object { $_ -match 'warning\s+[A-Z]+\d+' })
+          }
+          $grouped = $warns | ForEach-Object {
+            if ($_ -match 'warning\s+([A-Z]+\d+)') { $Matches[1] }
+          } | Group-Object | Sort-Object Count -Descending
+
+          Write-Host "Debug analyzer warnings: $($warns.Count)"
+          "- **Debug build warnings (latest-recommended analyzers):** ``$($warns.Count)``" >> $env:GITHUB_STEP_SUMMARY
+          if ($grouped.Count -gt 0) {
+            $top = ($grouped | Select-Object -First 10 | ForEach-Object { "``$($_.Name)`` ($($_.Count))" }) -join ", "
+            "  - Top rules: $top" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Clean Release build (x64) with max analyzers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $argsList = @(
+            "build", "VLCUpdater/VLCUpdater.csproj",
+            "-c", "Release",
+            "-r", "win-x64",
+            "-p:Platform=x64",
+            "--no-incremental",
+            "-p:Version=$env:APP_NUMBER",
+            "-p:ContinuousIntegrationBuild=true",
+            "-p:EnableNETAnalyzers=true",
+            "-p:AnalysisLevel=latest-recommended",
+            "-flp:logfile=reports\build-release-warnings.log;warningsonly",
+            "--nologo", "-v:m"
+          )
+          if ($env:STRICT -eq 'true') { $argsList += "-warnaserror" }
+          & dotnet @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $warns = @()
+          if (Test-Path reports\build-release-warnings.log) {
+            $warns = @(Get-Content reports\build-release-warnings.log | Where-Object { $_ -match 'warning\s+[A-Z]+\d+' })
+          }
+          "- **Release x64 build warnings:** ``$($warns.Count)``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: NuGet vulnerability, deprecated & outdated package audit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $proj = "VLCUpdater/VLCUpdater.csproj"
+
+          dotnet list $proj package --vulnerable --include-transitive --format json | Out-File reports\nuget-vulnerable.json -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw "dotnet list --vulnerable failed" }
+          dotnet list $proj package --deprecated --include-transitive --format json | Out-File reports\nuget-deprecated.json -Encoding utf8
+          dotnet list $proj package --outdated --format json | Out-File reports\nuget-outdated.json -Encoding utf8
+          dotnet list $proj package --include-transitive --format json | Out-File reports\nuget-inventory.json -Encoding utf8
+
+          $vulnJson = Get-Content reports\nuget-vulnerable.json -Raw | ConvertFrom-Json
+          $highCrit = @()
+          $otherVuln = @()
+          foreach ($p in ($vulnJson.projects ?? @())) {
+            foreach ($fw in ($p.frameworks ?? @())) {
+              foreach ($section in @("topLevelPackages", "transitivePackages")) {
+                foreach ($pkg in ($fw.$section ?? @())) {
+                  foreach ($v in ($pkg.vulnerabilities ?? @())) {
+                    $entry = [PSCustomObject]@{
+                      Package = $pkg.id
+                      Version = $pkg.resolvedVersion
+                      Severity = $v.severity
+                      Advisory = $v.advisoryurl
+                      Scope = $section
+                    }
+                    if ($v.severity -in @("Critical", "High")) { $highCrit += $entry } else { $otherVuln += $entry }
+                  }
+                }
+              }
+            }
+          }
+
+          $depJson = Get-Content reports\nuget-deprecated.json -Raw | ConvertFrom-Json
+          $depCount = 0
+          foreach ($p in ($depJson.projects ?? @())) {
+            foreach ($fw in ($p.frameworks ?? @())) {
+              $depCount += @($fw.topLevelPackages ?? @()).Count + @($fw.transitivePackages ?? @()).Count
+            }
+          }
+
+          $outJson = Get-Content reports\nuget-outdated.json -Raw | ConvertFrom-Json
+          $outCount = 0
+          foreach ($p in ($outJson.projects ?? @())) {
+            foreach ($fw in ($p.frameworks ?? @())) {
+              $outCount += @($fw.topLevelPackages ?? @()).Count
+            }
+          }
+
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "### NuGet Package Health" >> $env:GITHUB_STEP_SUMMARY
+          "| Metric | Count |" >> $env:GITHUB_STEP_SUMMARY
+          "|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          "| Critical / High vulnerabilities | ``$($highCrit.Count)`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Moderate / Low vulnerabilities | ``$($otherVuln.Count)`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Deprecated packages | ``$depCount`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Outdated top-level packages | ``$outCount`` |" >> $env:GITHUB_STEP_SUMMARY
+
+          if ($highCrit.Count -gt 0 -or $otherVuln.Count -gt 0) {
+            "" >> $env:GITHUB_STEP_SUMMARY
+            "| Package | Version | Severity | Scope | Advisory |" >> $env:GITHUB_STEP_SUMMARY
+            "|---|---|---|---|---|" >> $env:GITHUB_STEP_SUMMARY
+            foreach ($v in ($highCrit + $otherVuln)) {
+              "| ``$($v.Package)`` | ``$($v.Version)`` | **$($v.Severity)** | $($v.Scope) | $($v.Advisory) |" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
+          if ($highCrit.Count -gt 0) {
+            throw "Found $($highCrit.Count) Critical/High NuGet vulnerabilities!"
+          }
+          if ($env:STRICT -eq 'true' -and $otherVuln.Count -gt 0) {
+            throw "Found $($otherVuln.Count) Moderate/Low NuGet vulnerabilities (strict_warnings=true)!"
+          }
+
+      - name: Run automated unit & integration tests (Debug + Release)
+        if: steps.discover.outputs.test_count != '0'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $projs = Get-Content reports\test-projects.txt | Where-Object { $_ }
+          New-Item -ItemType Directory -Force reports\tests | Out-Null
+
+          foreach ($cfg in @("Debug", "Release")) {
+            foreach ($tp in $projs) {
+              $safe = [IO.Path]::GetFileNameWithoutExtension($tp)
+              Write-Host "Running tests: $safe ($cfg)"
+              dotnet test $tp -c $cfg `
+                --logger "trx;LogFileName=$safe-$cfg.trx" `
+                --collect "XPlat Code Coverage" `
+                --results-directory "reports\tests\$cfg" `
+                --verbosity normal --nologo
+              if ($LASTEXITCODE -ne 0) { throw "Tests failed for $safe ($cfg)" }
+            }
+          }
+
+          $totalPassed = 0; $totalFailed = 0
+          foreach ($trx in Get-ChildItem reports\tests -Recurse -Filter "*.trx") {
+            [xml]$doc = Get-Content $trx.FullName
+            $counters = $doc.TestRun.ResultSummary.Counters
+            $totalPassed += [int]$counters.passed
+            $totalFailed += [int]$counters.failed
+          }
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "### Automated Tests" >> $env:GITHUB_STEP_SUMMARY
+          "- :white_check_mark: Passed: **$totalPassed** · Failed: **$totalFailed** (Debug + Release)" >> $env:GITHUB_STEP_SUMMARY
+          if ($totalFailed -gt 0) { throw "$totalFailed test(s) failed" }
+
+      - name: Note if no test projects exist
+        if: steps.discover.outputs.test_count == '0'
+        shell: pwsh
+        run: |
+          "- :information_source: **Unit test projects:** none found in repository (skipped ``dotnet test``)" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Static security & reliability scan (C# advisory)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rules = @(
+            @{ Name = "TLS bypass callback"; Pattern = 'ServerCertificateValidationCallback|DangerousAcceptAnyServerCertificateValidator' },
+            @{ Name = "Insecure BinaryFormatter"; Pattern = '\bBinaryFormatter\b' },
+            @{ Name = "Plaintext http:// literal"; Pattern = '"http://(?!localhost|127\.0\.0\.1|schemas\.(microsoft|xmlsoap|openxmlformats))' },
+            @{ Name = "MD5/SHA1 crypto call"; Pattern = '\b(MD5|SHA1)\.(Create|HashData)\b|new\s+(MD5|SHA1)CryptoServiceProvider' },
+            @{ Name = "Process.Start with cmd/powershell"; Pattern = 'Process\.Start\([^)]*(cmd\.exe|powershell)' },
+            @{ Name = "Suppressing all exceptions"; Pattern = 'catch\s*(\(\s*Exception[^)]*\))?\s*\{\s*\}' }
+          )
+          $files = Get-ChildItem -Recurse -Filter "*.cs" | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }
+          $findings = @()
+          foreach ($f in $files) {
+            $lines = Get-Content $f.FullName
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              foreach ($r in $rules) {
+                if ($lines[$i] -match $r.Pattern) {
+                  $rel = [IO.Path]::GetRelativePath((Get-Location).Path, $f.FullName)
+                  $findings += [PSCustomObject]@{ Rule = $r.Name; File = $rel; Line = $i + 1; Snippet = $lines[$i].Trim() }
+                }
+              }
+            }
+          }
+          $findings | ConvertTo-Json -Depth 4 | Set-Content reports\csharp-advisory.json -Encoding utf8
+          Write-Host "C# advisory hits: $($findings.Count)"
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "### Static C# Advisory Scan" >> $env:GITHUB_STEP_SUMMARY
+          if ($findings.Count -eq 0) {
+            "- :white_check_mark: No advisory security/reliability patterns matched across $($files.Count) ``.cs`` files." >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "- :mag: **$($findings.Count)** advisory pattern hit(s) across $($files.Count) ``.cs`` files (review in ``audit-reports`` artifact — non-blocking):" >> $env:GITHUB_STEP_SUMMARY
+            foreach ($g in ($findings | Group-Object Rule | Sort-Object Count -Descending)) {
+              "  - $($g.Name): ``$($g.Count)``" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
+      - name: Upload audit & test reports
+        if: always()
+        uses: actions/upload-artifact@main
+        with:
+          name: audit-reports
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # =============================================================================================
+  # 3. BUILD — Production publish, deep PE/security inspection, Inno Setup & portable integrity
+  # =============================================================================================
+  build:
+    name: 3 · Build & deep inspect (${{ matrix.arch }})
+    needs: [preflight, code-audit]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.experimental && inputs.arm64_strict != true }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    env:
+      APP_VERSION: ${{ needs.preflight.outputs.app }}
+      APP_NUMBER: ${{ needs.preflight.outputs.num }}
+      INNO_URL: ${{ needs.preflight.outputs.inno_url }}
+      INNO_NAME: ${{ needs.preflight.outputs.inno_name }}
+      INNO_DIGEST: ${{ needs.preflight.outputs.inno_digest }}
+      STRICT: ${{ inputs.strict_warnings == true }}
+    steps:
+      - uses: actions/checkout@main
+
+      - uses: actions/setup-dotnet@main
+        with:
+          dotnet-version: 11.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@main
+        with:
+          path: ~\.nuget\packages
+          key: nuget-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', '**/Directory.Build.props', '**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ matrix.arch }}-
+
+      - name: Publish production app (self-contained, ReadyToRun, win-${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path publish) { Remove-Item publish -Recurse -Force }
+          dotnet publish VLCUpdater/VLCUpdater.csproj `
+            -c Release -r "win-${{ matrix.arch }}" -p:Platform="${{ matrix.platform }}" `
+            -p:Version="$env:APP_NUMBER" -p:ContinuousIntegrationBuild=true `
+            -p:PublishReadyToRun=true `
+            --nologo -v:m -o publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Deep PE, security flags, asset & payload inspection (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force meta | Out-Null
+
+          function Read-PeInfo([string]$path) {
+            $fs = [IO.File]::OpenRead($path)
+            try {
+              $buf = New-Object byte[] 4096
+              $read = $fs.Read($buf, 0, $buf.Length)
+            } finally { $fs.Dispose() }
+            if ($read -lt 0x40 -or $buf[0] -ne 0x4D -or $buf[1] -ne 0x5A) {
+              return @{ Valid = $false; Reason = "Missing MZ header" }
+            }
+            $pe = [BitConverter]::ToInt32($buf, 0x3C)
+            if ($pe -lt 0 -or ($pe + 24 + 72) -gt $read) {
+              return @{ Valid = $false; Reason = "Invalid PE offset ($pe)" }
+            }
+            if ($buf[$pe] -ne 0x50 -or $buf[$pe+1] -ne 0x45 -or $buf[$pe+2] -ne 0 -or $buf[$pe+3] -ne 0) {
+              return @{ Valid = $false; Reason = "Missing PE signature" }
+            }
+            $machine = [BitConverter]::ToUInt16($buf, $pe + 4)
+            $opt = $pe + 24
+            $magic = [BitConverter]::ToUInt16($buf, $opt)
+            $subsystem = [BitConverter]::ToUInt16($buf, $opt + 68)
+            $dllChars = [BitConverter]::ToUInt16($buf, $opt + 70)
+            return @{
+              Valid = $true
+              Machine = $machine
+              Magic = $magic
+              Subsystem = $subsystem
+              DllCharacteristics = $dllChars
+              HighEntropyVA = (($dllChars -band 0x0020) -ne 0)
+              ASLR = (($dllChars -band 0x0040) -ne 0)
+              DEP = (($dllChars -band 0x0100) -ne 0)
+              TSAware = (($dllChars -band 0x8000) -ne 0)
+            }
+          }
+
+          $expectedArch = "${{ matrix.arch }}"
+          $expectedMachine = if ($expectedArch -eq "arm64") { 0xAA64 } else { 0x8664 }
+
+          # 1. Inspect main executable
+          $exe = (Resolve-Path "publish\$env:APP_EXE_NAME").Path
+          $pe = Read-PeInfo $exe
+          if (-not $pe.Valid) { throw "$exe invalid PE: $($pe.Reason)" }
+          if ($pe.Machine -ne $expectedMachine) {
+            throw ("Main EXE machine mismatch: 0x{0:X4} (expected 0x{1:X4} for {2})" -f $pe.Machine, $expectedMachine, $expectedArch)
+          }
+          if ($pe.Magic -ne 0x020B) { throw ("Main EXE is not PE32+ (magic 0x{0:X4})" -f $pe.Magic) }
+          if (-not $pe.ASLR -or -not $pe.DEP) {
+            Write-Host "::warning::Main EXE missing ASLR ($($pe.ASLR)) or DEP ($($pe.DEP)) flag!"
+            if ($env:STRICT -eq 'true') { throw "Security flags ASLR/DEP check failed" }
+          }
+
+          # 2. Check VersionInfo
+          $vi = (Get-Item $exe).VersionInfo
+          Write-Host "VersionInfo: FileVersion='$($vi.FileVersion)' ProductVersion='$($vi.ProductVersion)' Product='$($vi.ProductName)'"
+          if (-not $vi.FileVersion.StartsWith($env:APP_NUMBER)) {
+            throw "EXE FileVersion '$($vi.FileVersion)' does not start with '$env:APP_NUMBER'"
+          }
+
+          # 3. Check Authenticode signature (informational)
+          $sig = Get-AuthenticodeSignature $exe
+          Write-Host "EXE Authenticode status: $($sig.Status)"
+
+          # 4. Check app.ico header & validity
+          $icoPath = "publish\Assets\app.ico"
+          if (-not (Test-Path $icoPath)) { throw "$icoPath is missing" }
+          $icoBytes = [IO.File]::ReadAllBytes((Resolve-Path $icoPath))
+          if ($icoBytes.Length -lt 22 -or $icoBytes[0] -ne 0 -or $icoBytes[1] -ne 0 -or $icoBytes[2] -ne 1 -or $icoBytes[3] -ne 0) {
+            throw "$icoPath is not a valid ICO file"
+          }
+          $icoCount = [BitConverter]::ToUInt16($icoBytes, 4)
+          if ($icoCount -lt 1) { throw "$icoPath contains 0 icon images" }
+          Write-Host "app.ico valid ($icoCount image(s), $($icoBytes.Length) bytes)"
+
+          # 5. Validate JSON metadata files in publish/
+          foreach ($jf in Get-ChildItem publish -Filter "*.json") {
+            Get-Content $jf.FullName -Raw | ConvertFrom-Json | Out-Null
+            Write-Host "Validated JSON: $($jf.Name)"
+          }
+          $rc = Get-ChildItem publish -Filter "*.runtimeconfig.json" | Select-Object -First 1
+          if ($rc) {
+            $rcObj = Get-Content $rc.FullName -Raw | ConvertFrom-Json
+            if (-not $rcObj.runtimeOptions.includedFrameworks -and -not $rcObj.runtimeOptions.tfm) {
+              throw "Unexpected runtimeconfig.json structure in $($rc.Name)"
+            }
+          }
+
+          # 6. Scan ALL shipped files for junk, zero-byte binaries, and architecture mismatches
+          $allFiles = @(Get-ChildItem publish -Recurse -File)
+          $forbiddenPatterns = @('\.cs$', '\.csproj$', '\.iss$', '^portable\.flag$', '^\.env', '^appsettings\.Development\.json$', '\.user$')
+          $badFiles = @()
+          $archMismatches = @()
+          $zeroByteBins = @()
+          $pdbCount = 0
+          $totalBytes = 0L
+
+          $pubRoot = (Resolve-Path publish).Path
+          $sumLines = New-Object System.Collections.Generic.List[string]
+
+          foreach ($f in ($allFiles | Sort-Object FullName)) {
+            $rel = [IO.Path]::GetRelativePath($pubRoot, $f.FullName).Replace('\', '/')
+            $totalBytes += $f.Length
+            foreach ($pat in $forbiddenPatterns) {
+              if ($f.Name -match $pat) { $badFiles += $rel }
+            }
+            if ($f.Extension -eq '.pdb') { $pdbCount++ }
+            if ($f.Extension -in @('.exe', '.dll')) {
+              if ($f.Length -eq 0) {
+                $zeroByteBins += $rel
+              } else {
+                $fpe = Read-PeInfo $f.FullName
+                if ($fpe.Valid) {
+                  $wrongMachine = if ($expectedArch -eq "arm64") { 0x8664 } else { 0xAA64 }
+                  if ($fpe.Machine -eq $wrongMachine) {
+                    $archMismatches += ("$rel (0x{0:X4})" -f $fpe.Machine)
+                  }
+                }
+              }
+            }
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $sumLines.Add("$hash  $rel")
+          }
+
+          $sumLines | Set-Content "meta\publish-sums-$expectedArch.txt" -Encoding ascii
+
+          if ($badFiles.Count -gt 0) { throw "Forbidden files found in publish/: $($badFiles -join ', ')" }
+          if ($zeroByteBins.Count -gt 0) { throw "Zero-byte binaries found in publish/: $($zeroByteBins -join ', ')" }
+          if ($archMismatches.Count -gt 0) {
+            $msg = "Cross-architecture DLL/EXE found in win-$expectedArch publish/: $($archMismatches -join ', ')"
+            if ($env:STRICT -eq 'true') { throw $msg } else { Write-Host "::warning::$msg" }
+          }
+
+          $largest = $allFiles | Sort-Object Length -Descending | Select-Object -First 8 |
+            ForEach-Object { [PSCustomObject]@{ File = [IO.Path]::GetRelativePath($pubRoot, $_.FullName); MB = [math]::Round($_.Length / 1MB, 2) } }
+
+          $metaObj = [PSCustomObject]@{
+            arch = $expectedArch
+            version = $env:APP_VERSION
+            numericVersion = $env:APP_NUMBER
+            commit = $env:GITHUB_SHA
+            fileCount = $allFiles.Count
+            totalMB = [math]::Round($totalBytes / 1MB, 2)
+            pdbCount = $pdbCount
+            icoImages = $icoCount
+            exeMachine = ("0x{0:X4}" -f $pe.Machine)
+            exeSubsystem = $pe.Subsystem
+            aslr = $pe.ASLR
+            dep = $pe.DEP
+            highEntropyVA = $pe.HighEntropyVA
+            authenticode = [string]$sig.Status
+            archMismatches = $archMismatches.Count
+            largestFiles = $largest
+          }
+          $metaObj | ConvertTo-Json -Depth 5 | Set-Content "meta\inspect-$expectedArch.json" -Encoding utf8
+
+          "### Binary Inspection ($expectedArch)" >> $env:GITHUB_STEP_SUMMARY
+          "| Property | Value |" >> $env:GITHUB_STEP_SUMMARY
+          "|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          "| PE Machine / Magic | ``0x$($pe.Machine.ToString('X4'))`` / ``0x$($pe.Magic.ToString('X4'))`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| ASLR / DEP / HighEntropyVA | ``$($pe.ASLR)`` / ``$($pe.DEP)`` / ``$($pe.HighEntropyVA)`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| VersionInfo | ``$($vi.FileVersion)`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Authenticode | ``$($sig.Status)`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Published files / size | ``$($allFiles.Count)`` files / ``$([math]::Round($totalBytes / 1MB, 2)) MB`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Icon images | ``$icoCount`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Cross-arch DLL mismatches | ``$($archMismatches.Count)`` |" >> $env:GITHUB_STEP_SUMMARY
+          "| Shipped PDB files | ``$pdbCount`` |" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Cache Inno Setup
+        id: inno
+        uses: actions/cache@main
+        with:
+          path: ${{ runner.temp }}\InnoSetup
+          key: inno-${{ runner.os }}-${{ env.INNO_NAME }}
+
+      - name: Download & verify Inno Setup (Authenticode + SHA-256)
+        if: steps.inno.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          curl.exe -fsSL --retry 3 --retry-delay 5 -o $setup $env:INNO_URL
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup download failed" }
+
+          if ($env:INNO_DIGEST -and $env:INNO_DIGEST.StartsWith("sha256:")) {
+            $expected = $env:INNO_DIGEST.Substring(7).ToLower()
+            $actual = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $expected) {
+              throw "Inno Setup SHA-256 mismatch! Expected $expected, got $actual"
+            }
+            Write-Host "Inno Setup SHA-256 verified against GitHub API digest."
+          }
+
+          $sig = Get-AuthenticodeSignature $setup
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Pyrsys B\.V\.") {
+            throw "Inno Setup download failed signature check: $($sig.Status) $($sig.SignerCertificate.Subject)"
+          }
+
+          $dir = "$env:RUNNER_TEMP\InnoSetup"
+          $p = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=`"$dir`""
+          if ($p.ExitCode -ne 0) { throw "Inno Setup install failed with exit code $($p.ExitCode)" }
+          if (-not (Test-Path "$dir\ISCC.exe")) { throw "ISCC.exe not found in $dir" }
+
+      - name: Build production installer wizard (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $iscc = "$env:RUNNER_TEMP\InnoSetup\ISCC.exe"
+          $defines = @(
+            "/DMyAppVersion=$env:APP_NUMBER",
+            "/DMyAppLabel=$env:APP_VERSION",
+            "/DMyArch=${{ matrix.arch }}"
+          )
+          # Never pass /DFastBuild in fbuild.yml — test exact full-compression production installer.
+          $output = & $iscc @defines "installer\installer.iss" 2>&1 | Tee-Object -FilePath "meta\iscc-${{ matrix.arch }}.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $isccWarns = @($output | Where-Object { "$_" -match '^Warning:' })
+          Write-Host "ISCC warnings: $($isccWarns.Count)"
+          if ($isccWarns.Count -gt 0 -and $env:STRICT -eq 'true') {
+            throw "Inno Setup compiler emitted $($isccWarns.Count) warning(s) (strict_warnings=true)"
+          }
+
+          $setup = "dist\VLCUpdater-Setup-$env:APP_VERSION-${{ matrix.arch }}.exe"
+          if (-not (Test-Path $setup)) { throw "$setup was not produced" }
+          $item = Get-Item $setup
+          if ($item.Length -lt 5MB -or $item.Length -gt 500MB) {
+            throw "Suspicious installer size: $([math]::Round($item.Length / 1MB, 2)) MB"
+          }
+          $svi = $item.VersionInfo
+          Write-Host "Installer VersionInfo: '$($svi.FileVersion)' / Product: '$($svi.ProductName)'"
+          if ($svi.FileVersion -and -not $svi.FileVersion.StartsWith($env:APP_NUMBER)) {
+            Write-Host "::warning::Installer VersionInfo '$($svi.FileVersion)' does not start with '$env:APP_NUMBER'"
+          }
+
+      - name: Package & deeply verify portable zip (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "portable\VLC Updater"
+          if (Test-Path portable) { Remove-Item portable -Recurse -Force }
+          New-Item -ItemType Directory -Force $dir, dist | Out-Null
+          Copy-Item publish\* $dir -Recurse -Force
+          New-Item -ItemType File "$dir\portable.flag" -Force | Out-Null
+
+          $zip = "dist\VLCUpdater-Portable-$env:APP_VERSION-${{ matrix.arch }}.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          # Standard deflate (-tzip) at max compression for thorough verification & Windows compatibility.
+          7z a -tzip -mx=9 -bso0 -bsp0 $zip ".\$dir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # 1. 7-Zip integrity test
+          7z t -bso0 -bsp0 $zip
+          if ($LASTEXITCODE -ne 0) { throw "Portable zip failed 7z integrity test" }
+
+          # 2. Check for zip-slip / path traversal entries
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try {
+            $hasFlag = $false
+            foreach ($entry in $archive.Entries) {
+              $en = $entry.FullName.Replace('\', '/')
+              if ($en.StartsWith('/') -or $en -match '(^|/)\.\.(/|$)' -or $en -match '^[A-Za-z]:') {
+                throw "Unsafe zip entry path detected: $en"
+              }
+              if ($en -eq "VLC Updater/portable.flag") { $hasFlag = $true }
+            }
+            if (-not $hasFlag) { throw "VLC Updater/portable.flag missing from portable zip!" }
+          } finally {
+            $archive.Dispose()
+          }
+
+          # 3. Extract using Windows built-in Expand-Archive (proves no 7-Zip required for users)
+          $checkDir = Join-Path $env:RUNNER_TEMP "zipcheck-${{ matrix.arch }}"
+          if (Test-Path $checkDir) { Remove-Item $checkDir -Recurse -Force }
+          Expand-Archive -Path $zip -DestinationPath $checkDir -Force
+
+          # 4. Byte-for-byte SHA-256 verification against publish/
+          $extractedRoot = Join-Path $checkDir "VLC Updater"
+          $expectedLines = Get-Content "meta\publish-sums-${{ matrix.arch }}.txt"
+          foreach ($line in $expectedLines) {
+            $parts = $line -split '  ', 2
+            $expHash = $parts[0]
+            $rel = $parts[1]
+            $target = Join-Path $extractedRoot ($rel.Replace('/', '\'))
+            if (-not (Test-Path $target)) { throw "Missing file in portable zip after Expand-Archive: $rel" }
+            $actHash = (Get-FileHash $target -Algorithm SHA256).Hash.ToLower()
+            if ($actHash -ne $expHash) { throw "SHA-256 mismatch in portable zip for $rel" }
+          }
+          $extractedFiles = @(Get-ChildItem $extractedRoot -Recurse -File)
+          if ($extractedFiles.Count -ne ($expectedLines.Count + 1)) {
+            throw "Unexpected file count in portable zip: got $($extractedFiles.Count), expected $($expectedLines.Count + 1)"
+          }
+          Remove-Item $checkDir -Recurse -Force
+          Write-Host "Portable zip verified: 7z t, no zip-slip, Expand-Archive, byte-for-byte SHA-256 match!"
+
+      - name: Generate build manifest (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "dist\VLCUpdater-Setup-$env:APP_VERSION-${{ matrix.arch }}.exe"
+          $zip   = "dist\VLCUpdater-Portable-$env:APP_VERSION-${{ matrix.arch }}.zip"
+          $sHash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          $zHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          $eHash = (Get-FileHash "publish\$env:APP_EXE_NAME" -Algorithm SHA256).Hash.ToLower()
+          $manifest = [PSCustomObject]@{
+            arch = "${{ matrix.arch }}"
+            version = $env:APP_VERSION
+            numericVersion = $env:APP_NUMBER
+            commit = $env:GITHUB_SHA
+            builtAtUtc = (Get-Date).ToUniversalTime().ToString("o")
+            innoSetup = $env:INNO_NAME
+            installer = @{ name = (Split-Path $setup -Leaf); sha256 = $sHash; bytes = (Get-Item $setup).Length }
+            portable  = @{ name = (Split-Path $zip -Leaf);   sha256 = $zHash; bytes = (Get-Item $zip).Length }
+            mainExe   = @{ name = $env:APP_EXE_NAME;         sha256 = $eHash; bytes = (Get-Item "publish\$env:APP_EXE_NAME").Length }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content "meta\manifest-${{ matrix.arch }}.json" -Encoding utf8
+
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "- :package: Installer: ``$(Split-Path $setup -Leaf)`` ($([math]::Round((Get-Item $setup).Length / 1MB, 2)) MB) · ``$sHash``" >> $env:GITHUB_STEP_SUMMARY
+          "- :file_folder: Portable: ``$(Split-Path $zip -Leaf)`` ($([math]::Round((Get-Item $zip).Length / 1MB, 2)) MB) · ``$zHash``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload installer (${{ matrix.arch }})
+        uses: actions/upload-artifact@main
+        with:
+          name: VLCUpdater-Setup-${{ env.APP_VERSION }}-${{ matrix.arch }}
+          path: dist/VLCUpdater-Setup-${{ env.APP_VERSION }}-${{ matrix.arch }}.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload portable zip (${{ matrix.arch }})
+        uses: actions/upload-artifact@main
+        with:
+          name: VLCUpdater-Portable-${{ env.APP_VERSION }}-${{ matrix.arch }}
+          path: dist/VLCUpdater-Portable-${{ env.APP_VERSION }}-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload build metadata & checksums (${{ matrix.arch }})
+        uses: actions/upload-artifact@main
+        with:
+          name: build-meta-${{ matrix.arch }}
+          path: meta/
+          if-no-files-found: error
+          retention-days: 30
+
+  # =============================================================================================
+  # 4. X64 DEEP INSTALLER, UPGRADE, RUNNING-PROCESS, UNICODE PATH, SOAK & PORTABLE TESTS
+  #    Runs on BOTH Windows Server 2022 and Windows Server 2025!
+  # =============================================================================================
+  test-installer-x64:
+    name: 4 · Max runtime tests x64 (${{ matrix.os }})
+    needs: [preflight, build]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    env:
+      APP_VERSION: ${{ needs.preflight.outputs.app }}
+      APP_NUMBER: ${{ needs.preflight.outputs.num }}
+      PREV_TAG: ${{ needs.preflight.outputs.prev_tag }}
+      PREV_X64_ASSET: ${{ needs.preflight.outputs.prev_x64_asset }}
+      RUN_UPGRADE: ${{ inputs.run_upgrade_from_latest != false }}
+      RUN_SOAK: ${{ inputs.run_soak_tests != false }}
+      OBSERVE_SECONDS: ${{ inputs.launch_observe_seconds || '25' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download x64 artifacts & checksums
+        uses: actions/download-artifact@main
+        with:
+          pattern: "*x64*"
+          path: test-in
+          merge-multiple: true
+
+      - name: Execute exhaustive x64 test suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $logDir = "test-logs-x64-${{ matrix.os }}"
+          New-Item -ItemType Directory -Force $logDir | Out-Null
+
+          $setup = (Resolve-Path "test-in\VLCUpdater-Setup-$env:APP_VERSION-x64.exe").Path
+          $zip   = (Resolve-Path "test-in\VLCUpdater-Portable-$env:APP_VERSION-x64.zip").Path
+          $sumFile = (Resolve-Path "test-in\publish-sums-x64.txt").Path
+          $expectedLines = Get-Content $sumFile
+          $defaultDir = Join-Path $env:LOCALAPPDATA $env:APP_INSTALL_LEAF
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:APP_UNINSTALL_GUID"
+          $observe = [int]$env:OBSERVE_SECONDS
+          $results = New-Object System.Collections.Generic.List[object]
+
+          function Record([string]$name, [bool]$ok, [string]$detail = "") {
+            $results.Add([PSCustomObject]@{ Test = $name; Result = $(if ($ok) { "PASS" } else { "FAIL" }); Detail = $detail })
+            if ($ok) { Write-Host "[PASS] $name — $detail" -ForegroundColor Green }
+            else     { Write-Host "[FAIL] $name — $detail" -ForegroundColor Red; throw "Test failed: $name ($detail)" }
+          }
+
+          function Stop-AppProcesses {
+            Get-Process -Name "VLCUpdater" -ErrorAction SilentlyContinue | ForEach-Object {
+              try { [void]$_.CloseMainWindow(); Start-Sleep -Milliseconds 500 } catch {}
+              if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+            }
+          }
+
+          function Wait-UninstallClean([string]$dir, [string]$regKey, [int]$timeoutSec = 120) {
+            $deadline = (Get-Date).AddSeconds($timeoutSec)
+            while (((Test-Path $dir) -or (Test-Path $regKey)) -and (Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 1
+            }
+            if (Test-Path $dir) { throw "Uninstall left directory behind: $dir" }
+            if (Test-Path $regKey) { throw "Uninstall left registry key behind: $regKey" }
+            $running = @(Get-Process -Name "VLCUpdater" -ErrorAction SilentlyContinue)
+            if ($running.Count -gt 0) { throw "VLCUpdater process still running after uninstall!" }
+          }
+
+          function Verify-InstalledTree([string]$dir, [string]$label) {
+            if (-not (Test-Path (Join-Path $dir $env:APP_EXE_NAME))) { throw "${label}: $env:APP_EXE_NAME missing in $dir" }
+            if (-not (Test-Path (Join-Path $dir "unins000.exe"))) { throw "${label}: unins000.exe missing in $dir" }
+            if (Test-Path (Join-Path $dir "portable.flag")) { throw "${label}: portable.flag must NOT exist in installed dir!" }
+            $mismatches = 0
+            foreach ($line in $expectedLines) {
+              $parts = $line -split '  ', 2
+              $expHash = $parts[0]
+              $rel = $parts[1]
+              $fp = Join-Path $dir ($rel.Replace('/', '\'))
+              if (-not (Test-Path $fp)) { throw "${label}: missing installed file $rel" }
+              $actHash = (Get-FileHash $fp -Algorithm SHA256).Hash.ToLower()
+              if ($actHash -ne $expHash) {
+                $mismatches++
+                throw "${label}: SHA-256 mismatch on installed file $rel"
+              }
+            }
+            return $expectedLines.Count
+          }
+
+          function Get-CrashEventsSince([datetime]$since) {
+            $found = @()
+            try {
+              $ev = Get-WinEvent -FilterHashtable @{
+                LogName = 'Application'
+                StartTime = $since
+                Level = 1, 2
+              } -ErrorAction SilentlyContinue
+              foreach ($e in ($ev ?? @())) {
+                if ($e.ProviderName -in @('.NET Runtime', 'Application Error', 'Windows Error Reporting') -and
+                    $e.Message -match 'VLCUpdater') {
+                  $found += "[$($e.ProviderName) ID=$($e.Id)] $($e.Message.Substring(0, [Math]::Min(240, $e.Message.Length)))"
+                }
+              }
+            } catch {}
+            return $found
+          }
+
+          function Invoke-LaunchObserve([string]$exePath, [int]$seconds, [string]$label, [bool]$trySecondInstance = $false) {
+            $t0 = (Get-Date).AddSeconds(-2)
+            $proc = Start-Process -FilePath $exePath -WorkingDirectory (Split-Path $exePath -Parent) -PassThru
+            $second = $null
+            Start-Sleep -Seconds ([Math]::Min(5, $seconds))
+
+            if ($trySecondInstance -and -not $proc.HasExited) {
+              $second = Start-Process -FilePath $exePath -WorkingDirectory (Split-Path $exePath -Parent) -PassThru
+              Start-Sleep -Seconds 3
+            }
+
+            $remaining = [Math]::Max(1, $seconds - 5)
+            for ($i = 0; $i -lt $remaining; $i++) {
+              if ($proc.HasExited) { break }
+              Start-Sleep -Seconds 1
+            }
+
+            $alive = -not $proc.HasExited
+            $memMB = 0; $exitCode = $null
+            if ($alive) {
+              $proc.Refresh()
+              $memMB = [math]::Round($proc.WorkingSet64 / 1MB, 1)
+            } else {
+              $exitCode = $proc.ExitCode
+            }
+
+            if ($second -and -not $second.HasExited) {
+              Stop-Process -Id $second.Id -Force -ErrorAction SilentlyContinue
+            }
+            Stop-AppProcesses
+            Start-Sleep -Seconds 1
+
+            $crashes = @(Get-CrashEventsSince $t0)
+            if ($crashes.Count -gt 0) {
+              $crashes | Set-Content (Join-Path $logDir "crash-$($label -replace '[^A-Za-z0-9_-]','_').txt")
+              throw "$label crashed! Event Log: $($crashes -join ' | ')"
+            }
+            if (-not $alive -and $exitCode -ne 0) {
+              throw "$label exited unexpectedly with exit code $exitCode"
+            }
+            return $(if ($alive) { "alive ${seconds}s, WS=${memMB}MB, 0 crash events" } else { "exited cleanly (code 0), 0 crash events" })
+          }
+
+          function Run-Installer([string]$installerPath, [string[]]$extraArgs, [string]$logName) {
+            $logPath = Join-Path (Resolve-Path $logDir).Path $logName
+            $argsList = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/LOG=`"$logPath`"") + $extraArgs
+            $p = Start-Process -FilePath $installerPath -ArgumentList $argsList -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Installer $logName exited with code $($p.ExitCode)" }
+            return $p.ExitCode
+          }
+
+          function Run-Uninstaller([string]$dir, [string]$logName) {
+            $unins = Join-Path $dir "unins000.exe"
+            if (-not (Test-Path $unins)) { throw "Uninstaller missing: $unins" }
+            $logPath = Join-Path (Resolve-Path $logDir).Path $logName
+            $p = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$logPath`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Uninstaller $logName exited with code $($p.ExitCode)" }
+            Wait-UninstallClean $dir $key 120
+          }
+
+          # --- Test 1: Windows Defender CLI Scan (if available) ---
+          $mpCmd = Get-ChildItem "C:\Program Files\Windows Defender\MpCmdRun.exe", "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if ($mpCmd) {
+            $scanOk = $true; $scanNotes = @()
+            foreach ($target in @($setup, $zip)) {
+              $out = & $mpCmd.FullName -Scan -ScanType 3 -File $target 2>&1
+              if ($LASTEXITCODE -eq 2) { throw "Windows Defender flagged threat in $target : $out" }
+              elseif ($LASTEXITCODE -eq 0) { $scanNotes += "$(Split-Path $target -Leaf): clean" }
+              else { $scanNotes += "$(Split-Path $target -Leaf): code $LASTEXITCODE" }
+            }
+            Record "Windows Defender scan" $scanOk ($scanNotes -join "; ")
+          } else {
+            Write-Host "[SKIP] MpCmdRun.exe not present on this image"
+          }
+
+          # --- Test 2: Fresh Silent Per-User Install ---
+          $null = Run-Installer $setup @() "01-fresh-install.log"
+          $verified = Verify-InstalledTree $defaultDir "Fresh install"
+          $reg = Get-ItemProperty $key
+          if ($reg.DisplayVersion -ne $env:APP_NUMBER) { throw "Registry DisplayVersion '$($reg.DisplayVersion)' != '$env:APP_NUMBER'" }
+          if (-not $reg.UninstallString) { throw "Registry UninstallString missing" }
+          if (-not $reg.DisplayName) { throw "Registry DisplayName missing" }
+
+          # Verify Start Menu shortcut target
+          $lnk = Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs") -Recurse -Filter "*VLC*Updater*.lnk" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $shortcutNote = "no .lnk found"
+          if ($lnk) {
+            $ws = New-Object -ComObject WScript.Shell
+            $targetPath = $ws.CreateShortcut($lnk.FullName).TargetPath
+            if ($targetPath -ne (Join-Path $defaultDir $env:APP_EXE_NAME)) {
+              throw "Shortcut target mismatch: '$targetPath'"
+            }
+            $shortcutNote = "shortcut verified ($($lnk.Name))"
+          }
+          Record "Fresh install + SHA-256 + registry" $true "$verified files matched, $shortcutNote"
+
+          # --- Test 3: Installed App Launch + Stability + Second-Instance Check ---
+          $obs = Invoke-LaunchObserve (Join-Path $defaultDir $env:APP_EXE_NAME) $observe "installed-launch" $true
+          Record "Installed launch & 2nd instance check" $true $obs
+
+          # --- Test 4: Upgrade Over Self While App Is Actively Running ---
+          $runningProc = Start-Process -FilePath (Join-Path $defaultDir $env:APP_EXE_NAME) -WorkingDirectory $defaultDir -PassThru
+          Start-Sleep -Seconds 5
+          $null = Run-Installer $setup @() "02-upgrade-while-running.log"
+          Stop-AppProcesses
+          $verified = Verify-InstalledTree $defaultDir "Upgrade while running"
+          $reg = Get-ItemProperty $key
+          if ($reg.DisplayVersion -ne $env:APP_NUMBER) { throw "Post-upgrade DisplayVersion mismatch: $($reg.DisplayVersion)" }
+          Record "In-place upgrade while running" $true "$verified files matched, DisplayVersion=$($reg.DisplayVersion)"
+
+          # --- Test 5: Clean Uninstall Verification ---
+          Run-Uninstaller $defaultDir "03-uninstall-after-upgrade.log"
+          $lnkLeft = Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs") -Recurse -Filter "*VLC*Updater*.lnk" -ErrorAction SilentlyContinue
+          if ($lnkLeft) { throw "Start Menu shortcut left behind after uninstall: $($lnkLeft.FullName)" }
+          Record "Clean uninstall (dir, reg, shortcuts, procs)" $true "no leftovers"
+
+          # --- Test 6: Real Upgrade From Previous Live GitHub Release ---
+          if ($env:RUN_UPGRADE -eq 'true' -and $env:PREV_TAG -and $env:PREV_X64_ASSET) {
+            $oldDir = Join-Path $env:RUNNER_TEMP "prev-release"
+            New-Item -ItemType Directory -Force $oldDir | Out-Null
+            gh release download $env:PREV_TAG --repo $env:GH_REPO --pattern $env:PREV_X64_ASSET --pattern "SHA256SUMS.txt" --dir $oldDir
+            $oldExe = Join-Path $oldDir $env:PREV_X64_ASSET
+            if (-not (Test-Path $oldExe)) { throw "Failed to download previous release asset $env:PREV_X64_ASSET" }
+            $oldSums = Join-Path $oldDir "SHA256SUMS.txt"
+            if (Test-Path $oldSums) {
+              $line = Get-Content $oldSums | Where-Object { $_ -match [regex]::Escape($env:PREV_X64_ASSET) } | Select-Object -First 1
+              if ($line) {
+                $exp = ($line -split '\s+')[0].ToLower()
+                $act = (Get-FileHash $oldExe -Algorithm SHA256).Hash.ToLower()
+                if ($exp -ne $act) { throw "Previous release asset SHA-256 mismatch!" }
+              }
+            }
+            $null = Run-Installer $oldExe @() "04a-install-previous.log"
+            $oldVer = (Get-ItemProperty $key).DisplayVersion
+            # Launch previous briefly then upgrade over it while stopped
+            $null = Invoke-LaunchObserve (Join-Path $defaultDir $env:APP_EXE_NAME) 5 "previous-launch" $false
+            $null = Run-Installer $setup @() "04b-upgrade-from-previous.log"
+            $newVer = (Get-ItemProperty $key).DisplayVersion
+            if ($newVer -ne $env:APP_NUMBER) { throw "Upgrade from $env:PREV_TAG left DisplayVersion=$newVer (expected $env:APP_NUMBER)" }
+            $verified = Verify-InstalledTree $defaultDir "Upgrade from $env:PREV_TAG"
+            $obs = Invoke-LaunchObserve (Join-Path $defaultDir $env:APP_EXE_NAME) ([Math]::Min(15, $observe)) "upgraded-launch" $false
+            Run-Uninstaller $defaultDir "04c-uninstall-after-live-upgrade.log"
+            Record "Real upgrade ($env:PREV_TAG -> v$env:APP_VERSION)" $true "$oldVer -> $newVer, $verified files, $obs"
+          } else {
+            Write-Host "[SKIP] Real previous-release upgrade test (enabled=$env:RUN_UPGRADE, prev=$env:PREV_TAG)"
+          }
+
+          # --- Test 7: Custom Install Directory With Spaces + Unicode Characters ---
+          $customDir = Join-Path $env:RUNNER_TEMP "VLC Üpdater Test — (x64)"
+          $null = Run-Installer $setup @("/DIR=`"$customDir`"") "05a-unicode-install.log"
+          $verified = Verify-InstalledTree $customDir "Unicode custom dir"
+          $obs = Invoke-LaunchObserve (Join-Path $customDir $env:APP_EXE_NAME) 15 "unicode-launch" $false
+          Run-Uninstaller $customDir "05b-unicode-uninstall.log"
+          Record "Unicode + spaces custom install dir" $true "$verified files, $obs, cleanly removed"
+
+          # --- Test 8: Extended Stress / Soak Cycle (3x Install -> Run -> Reinstall -> Uninstall) ---
+          if ($env:RUN_SOAK -eq 'true') {
+            $soakStart = Get-Date
+            for ($c = 1; $c -le 3; $c++) {
+              $null = Run-Installer $setup @() "06-soak-$c-install.log"
+              $null = Invoke-LaunchObserve (Join-Path $defaultDir $env:APP_EXE_NAME) 10 "soak-$c" $false
+              $null = Run-Installer $setup @() "06-soak-$c-reinstall.log"
+              $null = Verify-InstalledTree $defaultDir "Soak cycle $c"
+              Run-Uninstaller $defaultDir "06-soak-$c-uninstall.log"
+            }
+            $secs = [math]::Round(((Get-Date) - $soakStart).TotalSeconds, 1)
+            Record "3x soak cycle (install/run/reinstall/uninstall)" $true "completed cleanly in ${secs}s"
+          }
+
+          # --- Test 9: Portable ZIP End-to-End Runtime & Zero-Pollution Check ---
+          $portRoot = Join-Path $env:RUNNER_TEMP "Pörtable Test — VLC x64"
+          if (Test-Path $portRoot) { Remove-Item $portRoot -Recurse -Force }
+          Expand-Archive -Path $zip -DestinationPath $portRoot -Force
+          $portDir = Join-Path $portRoot "VLC Updater"
+          if (-not (Test-Path (Join-Path $portDir "portable.flag"))) { throw "portable.flag missing in extracted portable dir" }
+          foreach ($line in $expectedLines) {
+            $parts = $line -split '  ', 2
+            $fp = Join-Path $portDir ($parts[1].Replace('/', '\'))
+            if ((Get-FileHash $fp -Algorithm SHA256).Hash.ToLower() -ne $parts[0]) {
+              throw "Portable runtime SHA-256 mismatch: $($parts[1])"
+            }
+          }
+          $obs = Invoke-LaunchObserve (Join-Path $portDir $env:APP_EXE_NAME) $observe "portable-launch" $false
+          if (Test-Path $key) { throw "Portable run created an uninstall registry key!" }
+          Remove-Item $portRoot -Recurse -Force
+          Record "Portable ZIP (Unicode path, launch, no reg pollution)" $true $obs
+
+          $results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $logDir "results.json") -Encoding utf8
+          "### x64 Max Test Suite · ``${{ matrix.os }}``" >> $env:GITHUB_STEP_SUMMARY
+          "| Test | Result | Details |" >> $env:GITHUB_STEP_SUMMARY
+          "|---|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($r in $results) {
+            $icon = if ($r.Result -eq "PASS") { ":white_check_mark:" } else { ":x:" }
+            "| $($r.Test) | $icon $($r.Result) | $($r.Detail) |" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Upload x64 test logs (${{ matrix.os }})
+        if: always()
+        uses: actions/upload-artifact@main
+        with:
+          name: test-logs-x64-${{ matrix.os }}
+          path: test-logs-x64-${{ matrix.os }}/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # =============================================================================================
+  # 5. ARM64 NATIVE VERIFICATION — Runs on real Windows 11 ARM64 silicon (no emulation!)
+  # =============================================================================================
+  test-installer-arm64:
+    name: 5 · Native ARM64 tests (windows-11-arm)
+    needs: [preflight, build]
+    if: ${{ needs.preflight.outputs.arm64 == 'true' && inputs.run_arm64_native != false }}
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    continue-on-error: ${{ inputs.arm64_strict != true }}
+    env:
+      APP_VERSION: ${{ needs.preflight.outputs.app }}
+      APP_NUMBER: ${{ needs.preflight.outputs.num }}
+      OBSERVE_SECONDS: ${{ inputs.launch_observe_seconds || '25' }}
+    steps:
+      - name: Verify genuine ARM64 hardware
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
+          Write-Host "OS: $([Environment]::OSVersion.VersionString)"
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') {
+            throw "Expected ARM64 runner, got '$env:PROCESSOR_ARCHITECTURE'"
+          }
+
+      - name: Download ARM64 artifacts & checksums
+        uses: actions/download-artifact@main
+        with:
+          pattern: "*arm64*"
+          path: test-in
+          merge-multiple: true
+
+      - name: Execute exhaustive native ARM64 test suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $logDir = "test-logs-arm64"
+          New-Item -ItemType Directory -Force $logDir | Out-Null
+
+          $setup = "test-in\VLCUpdater-Setup-$env:APP_VERSION-arm64.exe"
+          $zip   = "test-in\VLCUpdater-Portable-$env:APP_VERSION-arm64.zip"
+          if (-not (Test-Path $setup) -or -not (Test-Path $zip)) {
+            throw "ARM64 build artifacts are missing (ARM64 build may have failed)."
+          }
+          $setup = (Resolve-Path $setup).Path
+          $zip   = (Resolve-Path $zip).Path
+          $expectedLines = Get-Content (Resolve-Path "test-in\publish-sums-arm64.txt").Path
+
+          $defaultDir = Join-Path $env:LOCALAPPDATA $env:APP_INSTALL_LEAF
+          $keyNative = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:APP_UNINSTALL_GUID"
+          $keyWow64  = "HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\$env:APP_UNINSTALL_GUID"
+          $observe = [int]$env:OBSERVE_SECONDS
+          $results = New-Object System.Collections.Generic.List[object]
+
+          function Record([string]$name, [bool]$ok, [string]$detail = "") {
+            $results.Add([PSCustomObject]@{ Test = $name; Result = $(if ($ok) { "PASS" } else { "FAIL" }); Detail = $detail })
+            Write-Host "[$(if ($ok) { 'PASS' } else { 'FAIL' })] $name — $detail"
+            if (-not $ok) { throw "ARM64 test failed: $name ($detail)" }
+          }
+
+          function Get-PeMachine([string]$exePath) {
+            $fs = [IO.File]::OpenRead($exePath)
+            try {
+              $buf = New-Object byte[] 4096
+              [void]$fs.Read($buf, 0, $buf.Length)
+              $pe = [BitConverter]::ToInt32($buf, 0x3C)
+              return [BitConverter]::ToUInt16($buf, $pe + 4)
+            } finally { $fs.Dispose() }
+          }
+
+          function Stop-AppProcesses {
+            Get-Process -Name "VLCUpdater" -ErrorAction SilentlyContinue | ForEach-Object {
+              try { [void]$_.CloseMainWindow(); Start-Sleep -Milliseconds 500 } catch {}
+              if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+            }
+          }
+
+          function Verify-Tree([string]$dir) {
+            if (-not (Test-Path (Join-Path $dir $env:APP_EXE_NAME))) { throw "Missing $env:APP_EXE_NAME in $dir" }
+            if (Test-Path (Join-Path $dir "portable.flag")) { throw "portable.flag must not exist in installed dir" }
+            foreach ($line in $expectedLines) {
+              $parts = $line -split '  ', 2
+              $fp = Join-Path $dir ($parts[1].Replace('/', '\'))
+              if (-not (Test-Path $fp)) { throw "Missing file: $($parts[1])" }
+              if ((Get-FileHash $fp -Algorithm SHA256).Hash.ToLower() -ne $parts[0]) {
+                throw "SHA-256 mismatch: $($parts[1])"
+              }
+            }
+          }
+
+          function Invoke-ObserveNative([string]$exePath, [int]$seconds, [string]$label) {
+            $t0 = (Get-Date).AddSeconds(-2)
+            $p = Start-Process -FilePath $exePath -WorkingDirectory (Split-Path $exePath -Parent) -PassThru
+            Start-Sleep -Seconds ([Math]::Min(5, $seconds))
+            $machineNote = ""
+            if (-not $p.HasExited) {
+              $mach = Get-PeMachine $p.MainModule.FileName
+              if ($mach -ne 0xAA64) { throw ("Running binary is NOT native ARM64 (machine=0x{0:X4})" -f $mach) }
+              $machineNote = "native ARM64 (0xAA64)"
+            }
+            for ($i = 0; $i -lt [Math]::Max(1, $seconds - 5); $i++) {
+              if ($p.HasExited) { break }
+              Start-Sleep -Seconds 1
+            }
+            $alive = -not $p.HasExited
+            $exitCode = if ($alive) { $null } else { $p.ExitCode }
+            Stop-AppProcesses
+            Start-Sleep -Seconds 1
+            $crashes = @()
+            try {
+              $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $t0; Level = 1, 2 } -ErrorAction SilentlyContinue
+              foreach ($e in ($ev ?? @())) {
+                if ($e.ProviderName -in @('.NET Runtime', 'Application Error', 'Windows Error Reporting') -and $e.Message -match 'VLCUpdater') {
+                  $crashes += "[$($e.ProviderName) ID=$($e.Id)] $($e.Message.Substring(0, [Math]::Min(200, $e.Message.Length)))"
+                }
+              }
+            } catch {}
+            if ($crashes.Count -gt 0) { throw "$label crashed on ARM64: $($crashes -join ' | ')" }
+            if (-not $alive -and $exitCode -ne 0) { throw "$label exited unexpectedly on ARM64 with code $exitCode" }
+            return $(if ($alive) { "alive ${seconds}s, $machineNote, 0 crashes" } else { "exited 0, 0 crashes" })
+          }
+
+          # 1. Fresh native ARM64 install
+          $log1 = Join-Path (Resolve-Path $logDir).Path "arm64-install.log"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/LOG=`"$log1`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "ARM64 install exited with $($p.ExitCode)" }
+          Verify-Tree $defaultDir
+          $activeKey = if (Test-Path $keyNative) { $keyNative } elseif (Test-Path $keyWow64) { $keyWow64 } else { throw "ARM64 uninstall key missing!" }
+          if ($activeKey -eq $keyWow64) { Write-Host "::warning::ARM64 uninstall key landed under WOW6432Node instead of native HKCU." }
+          $dv = (Get-ItemProperty $activeKey).DisplayVersion
+          if ($dv -ne $env:APP_NUMBER) { throw "ARM64 DisplayVersion '$dv' != '$env:APP_NUMBER'" }
+          Record "Native ARM64 install + SHA-256 + registry" $true "$($expectedLines.Count) files matched, key=$(if ($activeKey -eq $keyNative) {'native'} else {'WOW6432Node'})"
+
+          # 2. Native ARM64 runtime launch
+          $obs = Invoke-ObserveNative (Join-Path $defaultDir $env:APP_EXE_NAME) $observe "arm64-launch"
+          Record "Native ARM64 launch & stability" $true $obs
+
+          # 3. Upgrade while running on ARM64
+          $null = Start-Process (Join-Path $defaultDir $env:APP_EXE_NAME) -WorkingDirectory $defaultDir -PassThru
+          Start-Sleep -Seconds 5
+          $log2 = Join-Path (Resolve-Path $logDir).Path "arm64-upgrade.log"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/LOG=`"$log2`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "ARM64 running-upgrade exited with $($p.ExitCode)" }
+          Stop-AppProcesses
+          Verify-Tree $defaultDir
+          Record "Native ARM64 upgrade while running" $true "$($expectedLines.Count) files matched"
+
+          # 4. Clean uninstall on ARM64
+          $unins = Join-Path $defaultDir "unins000.exe"
+          $log3 = Join-Path (Resolve-Path $logDir).Path "arm64-uninstall.log"
+          $p = Start-Process $unins -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=`"$log3`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "ARM64 uninstall exited with $($p.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(120)
+          while (((Test-Path $defaultDir) -or (Test-Path $activeKey)) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          if ((Test-Path $defaultDir) -or (Test-Path $activeKey)) { throw "ARM64 uninstall left leftovers!" }
+          Record "Native ARM64 clean uninstall" $true "no leftovers"
+
+          # 5. Custom Unicode + spaces path on ARM64
+          $customDir = Join-Path $env:RUNNER_TEMP "VLC Üpdater — ARM64"
+          $log4 = Join-Path (Resolve-Path $logDir).Path "arm64-unicode.log"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=`"$customDir`"","/LOG=`"$log4`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "ARM64 Unicode install exited with $($p.ExitCode)" }
+          Verify-Tree $customDir
+          $obs = Invoke-ObserveNative (Join-Path $customDir $env:APP_EXE_NAME) 15 "arm64-unicode-launch"
+          $p = Start-Process (Join-Path $customDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "ARM64 Unicode uninstall exited with $($p.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Test-Path $customDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          if (Test-Path $customDir) { throw "ARM64 Unicode uninstall left $customDir" }
+          Record "Native ARM64 Unicode + spaces path" $true $obs
+
+          # 6. Native ARM64 Portable ZIP test
+          $portRoot = Join-Path $env:RUNNER_TEMP "Pörtable — ARM64"
+          Expand-Archive -Path $zip -DestinationPath $portRoot -Force
+          $portDir = Join-Path $portRoot "VLC Updater"
+          if (-not (Test-Path (Join-Path $portDir "portable.flag"))) { throw "ARM64 portable.flag missing" }
+          $obs = Invoke-ObserveNative (Join-Path $portDir $env:APP_EXE_NAME) $observe "arm64-portable"
+          if ((Test-Path $keyNative) -or (Test-Path $keyWow64)) { throw "ARM64 portable run polluted registry!" }
+          Remove-Item $portRoot -Recurse -Force
+          Record "Native ARM64 portable ZIP" $true $obs
+
+          $results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $logDir "results.json") -Encoding utf8
+          "### Native ARM64 Test Suite · ``windows-11-arm``" >> $env:GITHUB_STEP_SUMMARY
+          "| Test | Result | Details |" >> $env:GITHUB_STEP_SUMMARY
+          "|---|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($r in $results) {
+            "| $($r.Test) | :white_check_mark: $($r.Result) | $($r.Detail) |" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Upload ARM64 test logs
+        if: always()
+        uses: actions/upload-artifact@main
+        with:
+          name: test-logs-arm64
+          path: test-logs-arm64/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # =============================================================================================
+  # 6. RELEASE DRY-RUN & SELF-TESTS — Checksum cross-verify, tag matrix test & markdown lint
+  # =============================================================================================
+  verify-release-dryrun:
+    name: 6 · Release dry-run & notes/tag checks
+    needs: [preflight, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_VERSION: ${{ needs.preflight.outputs.app }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      WANT_ARM64: ${{ needs.preflight.outputs.arm64 }}
+      EXTRA_NOTES: ${{ inputs.notes }}
+      URGENCY: ${{ inputs.urgency }}
+      DELIVERY: ${{ inputs.delivery }}
+      CLEAR: ${{ inputs.clear_data }}
+      RECACHE: ${{ inputs.recache }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@main
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - name: Download built artifacts & manifests
+        uses: actions/download-artifact@main
+        with:
+          path: dl
+
+      - name: Cross-verify artifact integrity against build manifests
+        run: |
+          set -euo pipefail
+          mkdir -p dist bundle
+          find dl -type f \( -name 'VLCUpdater-Setup-*.exe' -o -name 'VLCUpdater-Portable-*.zip' \) -exec mv {} dist/ \;
+          ls -lh dist
+
+          [[ -f "dist/VLCUpdater-Setup-$APP_VERSION-x64.exe" ]] || { echo "::error::x64 installer missing"; exit 1; }
+          if [[ ! -f "dist/VLCUpdater-Setup-$APP_VERSION-arm64.exe" && "$WANT_ARM64" == "true" ]]; then
+            echo "::warning::ARM64 installer missing; release dry-run will verify x64 only"
+          fi
+
+          # Verify uploaded->downloaded bytes match SHA-256 recorded during build!
+          for mf in $(find dl -name 'manifest-*.json' | sort); do
+            for kind in installer portable; do
+              name=$(jq -r ".$kind.name" "$mf")
+              exp=$(jq -r ".$kind.sha256" "$mf")
+              [[ -f "dist/$name" ]] || { echo "::error::Manifest lists missing file $name"; exit 1; }
+              act=$(sha256sum "dist/$name" | awk '{print $1}')
+              if [[ "$act" != "$exp" ]]; then
+                echo "::error::Artifact corruption detected for $name! Expected $exp, got $act"
+                exit 1
+              fi
+              echo "Verified $name == $exp"
+            done
+          done
+
+          for name in Setup-$APP_VERSION-x64.exe Setup-$APP_VERSION-arm64.exe \
+                      Portable-$APP_VERSION-x64.zip Portable-$APP_VERSION-arm64.zip; do
+            if [[ -f "dist/VLCUpdater-$name" ]]; then echo "VLCUpdater-$name"; fi
+          done > bundle/files.txt
+
+          (cd dist && xargs sha256sum < ../bundle/files.txt) > bundle/SHA256SUMS.txt
+          # Strict format check: 64 lowercase hex chars + two spaces + bare filename
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[0-9a-f]{64}\ \ VLCUpdater-(Setup|Portable)-.+ ]] || {
+              echo "::error::Bad SHA256SUMS line format: '$line'"; exit 1;
+            }
+          done < bundle/SHA256SUMS.txt
+          echo "SHA256SUMS.txt format verified ($(wc -l < bundle/SHA256SUMS.txt) entries)."
+
+      - name: Self-test release tag generator matrix & render notes.md
+        run: |
+          set -euo pipefail
+
+          build_tags() {
+            local urgency="$1" delivery="$2" clear="$3" recache="$4"
+            local f="" tags="" extra=""
+            [[ "$urgency" == Required* ]] && f="f"
+            [[ "$delivery" == Manual* ]] && tags+="#manual$f# "
+            [[ "$clear" == "true" ]] && tags+="#clear$f# "
+            [[ -z "$tags" && -n "$f" ]] && tags="#force#"
+            [[ "$urgency" == *[Ss]ecurity* ]] && extra+="#security$f# "
+            [[ "$delivery" == Quiet* ]] && extra+="#quiet$f# "
+            [[ "$delivery" == Always* ]] && extra+="#notes$f# "
+            [[ "$recache" == "true" ]] && extra+="#recache$f# "
+            if [[ -n "$tags$extra" ]]; then
+              echo "<!--"
+              [[ -n "$tags" ]] && echo "${tags% }"
+              [[ -n "$extra" ]] && echo "${extra% }"
+              echo "-->"
+            fi
+          }
+
+          assert_tags() {
+            local label="$1" expected="$2" actual="$3"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::Tag self-test FAILED ($label): expected '$expected', got '$actual'"
+              exit 1
+            fi
+            echo "Tag test PASS: $label"
+          }
+
+          assert_tags "Normal/Standard" "" "$(build_tags 'Normal' 'Standard' 'false' 'false')"
+          assert_tags "Required/Standard" $'<!--\n#force#\n-->' "$(build_tags 'Required (must update)' 'Standard' 'false' 'false')"
+          assert_tags "Security/Standard" $'<!--\n#security#\n-->' "$(build_tags 'Security (keeps asking)' 'Standard' 'false' 'false')"
+          assert_tags "Required security" $'<!--\n#force#\n#securityf#\n-->' "$(build_tags 'Required security update' 'Standard' 'false' 'false')"
+          assert_tags "Required/Manual+Clear" $'<!--\n#manualf# #clearf#\n-->' "$(build_tags 'Required (must update)' 'Manual download' 'true' 'false')"
+          assert_tags "Quiet+Recache" $'<!--\n#quiet# #recache#\n-->' "$(build_tags 'Normal' 'Quiet (no pop-up)' 'false' 'true')"
+          assert_tags "Normal/Manual+Clear" $'<!--\n#manual# #clear#\n-->' "$(build_tags 'Normal' 'Manual download' 'true' 'false')"
+          assert_tags "Security+Quiet+Recache" $'<!--\n#security# #quiet# #recache#\n-->' "$(build_tags 'Security' 'Quiet (no pop-up)' 'false' 'true')"
+          assert_tags "AlwaysNotes" $'<!--\n#notes#\n-->' "$(build_tags 'Normal' 'Always show What'\''s new first' 'false' 'false')"
+
+          # Produce actual tags.txt for this run
+          build_tags "$URGENCY" "$DELIVERY" "$CLEAR" "$RECACHE" > bundle/tags.txt
+
+          # Produce notes.md matching build.yml exactly
+          base="https://github.com/$GH_REPO/releases/download/$TAG"
+          row() {
+            [[ -f "dist/$1" ]] || return 0
+            size=$(awk -v b="$(stat -c %s "dist/$1")" 'BEGIN { printf "%.1f MB", b / 1048576 }')
+            echo "| [![$2](https://img.shields.io/badge/%E2%AC%87_Download-${2// /_}-$3?style=for-the-badge)]($base/$1) | $4 | $size |"
+          }
+
+          {
+            if [[ -f CHANGELOG.md ]]; then
+              sed -E \
+                -e '1s/^\xEF\xBB\xBF//' \
+                -e 's/\r$//' \
+                -e '1s/^# /# 🎉 /' \
+                -e 's/^(##+) (New|Added|Features?)\b/\1 ✨ \2/I' \
+                -e 's/^(##+) (Fix|Fixes|Fixed|Bug fixes)\b/\1 🐛 \2/I' \
+                -e 's/^(##+) (Improved|Improvements?|Changed|Changes|Faster|Performance)\b/\1 ⚡ \2/I' \
+                -e 's/^(##+) (Security)\b/\1 🔒 \2/I' \
+                -e 's/^(##+) (Removed)\b/\1 🗑️ \2/I' \
+                CHANGELOG.md
+            else
+              echo "# 🎉 What's new in $APP_VERSION"
+            fi
+            echo ""
+            if [[ -n "$EXTRA_NOTES" ]]; then
+              printf '%s\n' "$EXTRA_NOTES" | sed 's/^/> /'
+              echo ""
+            fi
+            if [[ "$CLEAR" == "true" ]]; then
+              printf '> **Heads up:** %s\n\n' "This update resets the app's saved settings and cached installers. VLC itself is not touched."
+            fi
+            echo "<!-- end-changelog -->"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 📥 Download"
+            echo ""
+            echo "| Get it | For | Size |"
+            echo "|:---|:---|---:|"
+            row "VLCUpdater-Setup-$APP_VERSION-x64.exe"      "x64 Setup"      0078D4 "**Most PCs** (Intel / AMD), installer"
+            row "VLCUpdater-Setup-$APP_VERSION-arm64.exe"    "ARM64 Setup"    6F42C1 "ARM PCs (e.g. Snapdragon), installer"
+            row "VLCUpdater-Portable-$APP_VERSION-x64.zip"   "x64 Portable"   2EA44F "Intel / AMD, no install"
+            row "VLCUpdater-Portable-$APP_VERSION-arm64.zip" "ARM64 Portable" 57606A "ARM PCs, no install"
+            echo ""
+            echo "> [!TIP]"
+            if [[ "$DELIVERY" == Manual* ]]; then
+              echo "> Not sure which? Pick **x64 Setup**. This release does not install itself: download it here and run it."
+            else
+              echo "> Not sure which? Pick **x64 Setup**. Already have VLC Updater? It will offer this update itself."
+            fi
+            echo ""
+            echo "**Needs:** Windows 10 (1809) or newer, 64-bit"
+            echo ""
+            echo "<details>"
+            echo "<summary><b>📂 Using the portable version</b></summary>"
+            echo ""
+            echo "Unzip it anywhere you can write to, then run \`VLCUpdater.exe\`."
+            echo ""
+            echo "</details>"
+            echo ""
+            echo "<details>"
+            echo "<summary><b>🔐 Verify your download (SHA-256)</b></summary>"
+            echo ""
+            echo '```text'
+            cat bundle/SHA256SUMS.txt
+            echo '```'
+            echo ""
+            echo "</details>"
+            echo ""
+            if [[ -s bundle/tags.txt ]]; then cat bundle/tags.txt; echo ""; fi
+          } > bundle/notes.md
+
+          # Lint rendered notes.md
+          python3 - <<'PY'
+          import pathlib, sys
+          md = pathlib.Path("bundle/notes.md").read_text(encoding="utf-8")
+          errs = []
+          if "<!-- end-changelog -->" not in md:
+              errs.append("Missing <!-- end-changelog --> marker")
+          if md.count("<details>") != md.count("</details>"):
+              errs.append("Unbalanced <details> tags")
+          if md.count("<summary>") != md.count("</summary>"):
+              errs.append("Unbalanced <summary> tags")
+          fences = sum(1 for ln in md.splitlines() if ln.strip().startswith("```"))
+          if fences % 2 != 0:
+              errs.append(f"Unbalanced markdown code fences ({fences})")
+          if md.count("<!--") != md.count("-->"):
+              errs.append("Unbalanced HTML comments")
+          for fname in pathlib.Path("bundle/files.txt").read_text().splitlines():
+              if fname not in md:
+                  errs.append(f"Asset filename missing from notes.md: {fname}")
+          if errs:
+              for e in errs:
+                  print(f"::error::notes.md lint: {e}")
+              sys.exit(1)
+          print(f"notes.md lint passed ({len(md)} bytes, {fences//2} code block(s), balanced tags).")
+          PY
+
+          {
+            echo "### Dry-Run Verified Artifacts"
+            echo ""
+            echo "| File | SHA-256 |"
+            echo "|---|---|"
+            while read -r sum name; do echo "| \`$name\` | \`$sum\` |"; done < bundle/SHA256SUMS.txt
+            echo ""
+            echo "- :white_check_mark: Cross-manifest integrity check passed"
+            echo "- :white_check_mark: Release tag generator matrix self-tests passed"
+            echo "- :white_check_mark: Rendered \`notes.md\` lint passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified release bundle
+        uses: actions/upload-artifact@main
+        with:
+          name: release-bundle
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 30
+
+  # =============================================================================================
+  # 7. GATED RELEASE — Runs ONLY when requested AND every required verification gate passed
+  # =============================================================================================
+  release:
+    name: 7 · Publish v${{ needs.preflight.outputs.app }}
+    needs: [preflight, code-audit, build, test-installer-x64, test-installer-arm64, verify-release-dryrun]
+    if: >-
+      ${{
+        !cancelled()
+        && needs.preflight.result == 'success'
+        && needs.code-audit.result == 'success'
+        && needs.build.result == 'success'
+        && needs.test-installer-x64.result == 'success'
+        && needs.verify-release-dryrun.result == 'success'
+        && (needs.test-installer-arm64.result == 'success' || needs.test-installer-arm64.result == 'skipped')
+        && needs.preflight.outputs.release == 'true'
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      APP_VERSION: ${{ needs.preflight.outputs.app }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      STATUS: ${{ needs.preflight.outputs.status }}
+      PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+      DRAFT: ${{ needs.preflight.outputs.draft }}
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download verified artifacts & release bundle
+        uses: actions/download-artifact@main
+        with:
+          path: dl
+
+      - name: Stage & re-verify SHA-256 before publishing
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find dl -type f \( -name 'VLCUpdater-Setup-*.exe' -o -name 'VLCUpdater-Portable-*.zip' \) -exec mv {} dist/ \;
+          cp dl/release-bundle/files.txt dl/release-bundle/SHA256SUMS.txt dl/release-bundle/notes.md dl/release-bundle/tags.txt .
+          cp SHA256SUMS.txt dist/SHA256SUMS.txt
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
+      - name: Publish GitHub Release
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(sed 's|^|dist/|' files.txt)
+          files+=(dist/SHA256SUMS.txt)
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            gh release view "$TAG" --json body --jq .body | tr -d '\r' > body.md
+            awk '
+              FNR == NR { sums = (sums == "" ? $0 : sums "\n" $0); next }
+              /Verify your download \(SHA-256\)/ { in_sums = 1 }
+              in_sums && $0 == "```text" { print; print sums; skip = 1; next }
+              skip && $0 == "```" { skip = 0; in_sums = 0 }
+              !skip
+            ' dist/SHA256SUMS.txt body.md > new.md
+
+            if grep -q '#' tags.txt; then
+              existing_comments=$(awk '/<!--/{c=1} c{print} /-->/{c=0}' body.md || true)
+              missing=""
+              for t in $(grep -oE '#[a-z]+#' tags.txt); do
+                if ! printf '%s\n' "$existing_comments" | grep -qF -- "$t"; then
+                  missing+="$t "
+                fi
+              done
+              if [[ -n "$missing" ]]; then
+                printf '\n<!--\n%s\n-->\n' "${missing% }" >> new.md
+              fi
+            fi
+
+            edit_args=(--notes-file new.md)
+            if [[ "$DRAFT" == "false" ]]; then
+              edit_args+=(--draft=false)
+              if [[ "$PRERELEASE" == "true" ]]; then
+                edit_args+=(--prerelease)
+              else
+                edit_args+=(--prerelease=false --latest)
+              fi
+            fi
+            gh release edit "$TAG" "${edit_args[@]}"
+          else
+            args=(--target "$GITHUB_SHA" --title "VLC Updater v$APP_VERSION" --notes-file notes.md --generate-notes)
+            [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease) || args+=(--latest)
+            [[ "$DRAFT" == "true" ]] && args+=(--draft)
+            if ! gh release create "$TAG" "${files[@]}" "${args[@]}" 2> create.err; then
+              cat create.err
+              if grep -q "403" create.err; then
+                echo "::error::GitHub refused release creation (403). Enable Workflow read/write permissions or add RELEASE_TOKEN secret."
+              fi
+              exit 1
+            fi
+          fi
+
+      - name: Verify published digests & live download URLs
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets \
+            --jq '.assets[] | "\(.digest // "" | ltrimstr("sha256:"))  \(.name)"' > served.txt
+          while IFS= read -r line; do
+            grep -qxF "$line" served.txt || { echo "::error::Asset missing or digest mismatch: ${line##* }"; exit 1; }
+          done < dist/SHA256SUMS.txt
+          grep -qE '  SHA256SUMS\.txt$' served.txt || { echo "::error::SHA256SUMS.txt missing from release"; exit 1; }
+
+          # For non-draft public releases, verify live HTTP HEAD reachability & Content-Length.
+          if [[ "$DRAFT" == "false" ]]; then
+            while read -r _ name; do
+              url="https://github.com/$GH_REPO/releases/download/$TAG/$name"
+              expected_size=$(stat -c %s "dist/$name")
+              code=$(curl -sIL -o headers.txt -w "%{http_code}" "$url" || true)
+              if [[ "$code" == "200" ]]; then
+                actual_size=$(grep -i '^content-length:' headers.txt | tail -n1 | awk '{print $2}' | tr -d '\r')
+                if [[ -n "$actual_size" && "$actual_size" != "$expected_size" ]]; then
+                  echo "::error::Live asset size mismatch for $name: expected $expected_size, got $actual_size"
+                  exit 1
+                fi
+                echo "Live URL verified: $name (HTTP 200, ${actual_size:-unknown} bytes)"
+              else
+                echo "::warning::Skipping strict HEAD check for $name (HTTP $code — normal for private repos)"
+              fi
+            done < files.txt
+          fi
+
+          url=$(gh release view "$TAG" --json url --jq .url)
+          echo "## :rocket: Released $TAG (after full verification)" >> "$GITHUB_STEP_SUMMARY"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+
+  # =============================================================================================
+  # 8. FINAL SCORECARD — Always runs and prints one clean status table across every gate
+  # =============================================================================================
+  final-report:
+    name: 8 · Master scorecard
+    needs: [preflight, code-audit, build, test-installer-x64, test-installer-arm64, verify-release-dryrun, release]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      R_PREFLIGHT: ${{ needs.preflight.result }}
+      R_AUDIT: ${{ needs.code-audit.result }}
+      R_BUILD: ${{ needs.build.result }}
+      R_TEST_X64: ${{ needs.test-installer-x64.result }}
+      R_TEST_ARM64: ${{ needs.test-installer-arm64.result }}
+      R_DRYRUN: ${{ needs.verify-release-dryrun.result }}
+      R_RELEASE: ${{ needs.release.result }}
+      ARM64_STRICT: ${{ inputs.arm64_strict == true }}
+      APP_VERSION: ${{ needs.preflight.outputs.app || 'unknown' }}
+    steps:
+      - name: Publish master scorecard
+        run: |
+          badge() {
+            case "$1" in
+              success)   echo ":white_check_mark: PASS" ;;
+              failure)   echo ":x: FAIL" ;;
+              cancelled) echo ":no_entry_sign: CANCELLED" ;;
+              skipped)   echo ":fast_forward: SKIPPED" ;;
+              *)         echo ":question: $1" ;;
+            esac
+          }
+          {
+            echo "## Master Verification Scorecard · v$APP_VERSION"
+            echo ""
+            echo "| Gate | Status |"
+            echo "|---|---|"
+            echo "| 1 · Preflight & repo hygiene | $(badge "$R_PREFLIGHT") |"
+            echo "| 2 · Code audit, analyzers & tests | $(badge "$R_AUDIT") |"
+            echo "| 3 · Production build & deep binary inspection | $(badge "$R_BUILD") |"
+            echo "| 4 · Max x64 tests (Windows 2022 + 2025) | $(badge "$R_TEST_X64") |"
+            echo "| 5 · Native ARM64 tests (windows-11-arm) | $(badge "$R_TEST_ARM64")$( [[ "$ARM64_STRICT" == "false" ]] && echo ' (non-blocking)' || true ) |"
+            echo "| 6 · Release dry-run, tags & notes lint | $(badge "$R_DRYRUN") |"
+            echo "| 7 · Gated GitHub Release publish | $(badge "$R_RELEASE") |"
+          } >> "$GITHUB_STEP_SUMMARY"
+```
+
+### Changes made to make it clean & valid
+1. Stripped the surrounding paste header (`--- START OF FILE ... ---`), stray closing fence, and trailing prose notes.
+2. Fixed the 5 PowerShell parse errors in `test-installer-x64` (`"$label: ..."` → `"${label}: ..."`, because `$label:` is parsed as a scope/drive modifier in PowerShell).
+3. Fixed the `Quiet+Notes+Recache` tag self-test line in `verify-release-dryrun` to `assert_tags "Quiet+Recache" $'<!--\n#quiet# #recache#\n-->' "$(build_tags 'Normal' 'Quiet (no pop-up)' 'false' 'true')"` without `|| true`.
+4. Removed the invalid `--no-build:$false` flag from `dotnet test` in `code-audit` (building before testing is already the default) and fixed PowerShell backtick escaping (`` \` `` → `` `` ``) in the summary markdown lines so inline code renders properly.
+5. All 14 `workflow_dispatch` inputs are valid (GitHub Actions supports up to 25), and all YAML indentation, quoted patterns (`"*x64*"`, `"*arm64*"`), block scalars, and expressions are valid.
