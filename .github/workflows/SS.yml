@@ -45,28 +45,36 @@ jobs:
             throw "Could not find installed VLCUpdater executable in standard install paths."
           }
 
+          # Launch the app
           $proc = Start-Process -FilePath $exe.FullName -PassThru
-          Start-Sleep -Seconds 7
+          Start-Sleep -Seconds 6
 
           Add-Type @"
             using System;
             using System.Runtime.InteropServices;
             public class Win32 {
               [DllImport("user32.dll")]
-              public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-              [DllImport("user32.dll")]
               public static extern bool SetForegroundWindow(IntPtr hWnd);
+              [DllImport("dwmapi.dll")]
+              public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
             }
             public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
           "@
-          Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 
           $hwnd = $proc.MainWindowHandle
           [Win32]::SetForegroundWindow($hwnd) | Out-Null
           Start-Sleep -Milliseconds 500
 
+          # Dismiss the "Welcome to VLC Updater" dialog
+          [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+          Start-Sleep -Seconds 4
+
+          # Capture exact visible window bounds without Windows drop-shadow padding
           $rect = New-Object RECT
-          [Win32]::GetWindowRect($hwnd, [ref]$rect) | Out-Null
+          $DWMWA_EXTENDED_FRAME_BOUNDS = 9
+          [Win32]::DwmGetWindowAttribute($hwnd, $DWMWA_EXTENDED_FRAME_BOUNDS, [ref]$rect, [System.Runtime.InteropServices.Marshal]::SizeOf($rect)) | Out-Null
+
           $width = $rect.Right - $rect.Left
           $height = $rect.Bottom - $rect.Top
 
@@ -74,7 +82,6 @@ jobs:
           $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
           $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
 
-          # Ensure site/ exists and save directly to site/app.png (overwrites if it already exists)
           New-Item -ItemType Directory -Force -Path "site" | Out-Null
           $bitmap.Save("$PWD\site\app.png", [System.Drawing.Imaging.ImageFormat]::Png)
 
