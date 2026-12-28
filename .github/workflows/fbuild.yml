@@ -2,7 +2,8 @@ name: Full Build & Max Tests
 
 # Deep verification companion to build.yml.
 # Manual only: Actions > Full Build & Max Tests > Run workflow.
-# Defaults to "Full verify only (publishes nothing)" so you can safely run max tests anytime.
+# Defaults to "Publish a release": it publishes only after every required gate passes.
+# Pick "Full verify only" to test without publishing.
 # If you choose a Release/Draft/Pre-release mode, publishing is strictly gated on all checks passing.
 run-name: >-
   ${{
@@ -32,7 +33,7 @@ on:
         description: "🚀 What should this run do?"
         type: choice
         required: true
-        default: "Full verify only (publishes nothing)"
+        default: "Publish a release"
         options:
           - "Full verify only (publishes nothing)"
           - "Publish a release"
@@ -1996,6 +1997,22 @@ jobs:
           cp SHA256SUMS.txt dist/SHA256SUMS.txt
           (cd dist && sha256sum -c SHA256SUMS.txt)
 
+      # Runs only in this job, so the line is published only after the x64 soak tests have passed.
+      - name: Add the stress-test line to the release notes
+        env:
+          SOAKED: ${{ inputs.run_soak_tests != false }}
+        run: |
+          set -euo pipefail
+          : > stress.txt
+          if [[ "$SOAKED" == "true" ]]; then
+            echo "> 🧪 **Stress tested:** passed repeated install, launch, reinstall and uninstall cycles on Windows Server 2022 and 2025 (x64) before publishing." > stress.txt
+            awk 'FNR == NR { line = $0; next }
+                 $0 == "<!-- end-changelog -->" { print line; print "" }
+                 { print }' stress.txt notes.md > notes.stressed
+            grep -qF '**Stress tested:**' notes.stressed || { echo "::error::Could not add the stress-test line"; exit 1; }
+            mv notes.stressed notes.md
+          fi
+
       - name: Publish GitHub Release
         run: |
           set -euo pipefail
@@ -2025,6 +2042,14 @@ jobs:
                 printf '\n<!--\n%s\n-->\n' "${missing% }" >> new.md
               fi
             fi
+
+            # Replace any earlier stress-test line with this run's (or drop it if the soak was off).
+            awk 'FNR == NR && FILENAME == "stress.txt" { line = $0; next }
+                 index($0, "> 🧪 **Stress tested:**") == 1 { next }
+                 line != "" && !done && $0 == "<!-- end-changelog -->" { print line; print ""; done = 1 }
+                 { print }
+                 END { if (line != "" && !done) { print ""; print line } }' stress.txt new.md > new.stressed
+            mv new.stressed new.md
 
             edit_args=(--notes-file new.md)
             if [[ "$DRAFT" == "false" ]]; then
@@ -2126,11 +2151,3 @@ jobs:
             echo "| 6 · Release dry-run, tags & notes lint | $(badge "$R_DRYRUN") |"
             echo "| 7 · Gated GitHub Release publish | $(badge "$R_RELEASE") |"
           } >> "$GITHUB_STEP_SUMMARY"
-```
-
-### Changes made to make it clean & valid
-1. Stripped the surrounding paste header (`--- START OF FILE ... ---`), stray closing fence, and trailing prose notes.
-2. Fixed the 5 PowerShell parse errors in `test-installer-x64` (`"$label: ..."` → `"${label}: ..."`, because `$label:` is parsed as a scope/drive modifier in PowerShell).
-3. Fixed the `Quiet+Notes+Recache` tag self-test line in `verify-release-dryrun` to `assert_tags "Quiet+Recache" $'<!--\n#quiet# #recache#\n-->' "$(build_tags 'Normal' 'Quiet (no pop-up)' 'false' 'true')"` without `|| true`.
-4. Removed the invalid `--no-build:$false` flag from `dotnet test` in `code-audit` (building before testing is already the default) and fixed PowerShell backtick escaping (`` \` `` → `` `` ``) in the summary markdown lines so inline code renders properly.
-5. All 14 `workflow_dispatch` inputs are valid (GitHub Actions supports up to 25), and all YAML indentation, quoted patterns (`"*x64*"`, `"*arm64*"`), block scalars, and expressions are valid.
