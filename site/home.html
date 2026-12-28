@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>VLC Updater: VLC nightly, kept current</title>
-  <meta name="description" content="A small, dark app for Windows that fetches VideoLAN’s newest VLC nightly build, verifies its SHA-512 checksum, and installs it over yours without touching your settings.">
+  <meta name="description" content="A small, dark app for Windows and macOS that fetches VideoLAN’s newest VLC nightly build, verifies its SHA-512 checksum, and installs it over yours without touching your settings.">
   <link rel="canonical" href="https://vlc.devs.surf/home">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="VLC Updater">
@@ -21,12 +21,6 @@
   <link rel="apple-touch-icon" href="/VLC.png">
   <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="stylesheet" href="/style.css">
-  <style>
-    .is-win #macos { display: none; }
-    #macos { margin: 2rem 0 0; }
-    #macos summary { cursor: pointer; }
-    #macos .picks { margin: .5rem 0 0; }
-  </style>
   <script>
     (() => {
       const platform = navigator.userAgentData?.platform || navigator.platform || "";
@@ -45,12 +39,12 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "VLC Updater",
-    "description": "A small, dark app for Windows that fetches VideoLAN’s newest VLC nightly build, verifies its SHA-512 checksum, and installs it over yours without touching your settings.",
+    "description": "A small, dark app for Windows and macOS that fetches VideoLAN’s newest VLC nightly build, verifies its SHA-512 checksum, and installs it over yours without touching your settings.",
     "url": "https://vlc.devs.surf/home",
     "downloadUrl": "https://github.com/strikrx/VLC-Updater/releases/latest",
     "image": "https://vlc.devs.surf/app.webp",
     "applicationCategory": "UtilitiesApplication",
-    "operatingSystem": "Windows 10, Windows 11",
+    "operatingSystem": "Windows 10, Windows 11, macOS 13+",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -77,19 +71,24 @@
     <section class="hero">
       <div>
         <h1>Your VLC nightly, kept current.</h1>
-        <p>A small, dark app for Windows that fetches VideoLAN’s newest nightly build and installs it over yours. Your VLC settings stay as they are.</p>
+        <p>A small, dark app for Windows and macOS that fetches VideoLAN’s newest VLC nightly build and installs it over yours. Your VLC settings stay as they are.</p>
         <p class="actions">
           <a class="button" id="download" href="https://github.com/strikrx/VLC-Updater/releases/latest"><i data-lucide="download" aria-hidden="true"></i>Download for Windows</a>
           <a href="/docs">Read the docs</a>
         </p>
         <p class="picks meta">
-          Or choose:
+          Windows:
           <a data-file="Setup-x64.exe" href="https://github.com/strikrx/VLC-Updater/releases/latest">x64 installer</a>
           <a data-file="Setup-arm64.exe" href="https://github.com/strikrx/VLC-Updater/releases/latest">ARM64 installer</a>
           <a data-file="Portable-x64.zip" href="https://github.com/strikrx/VLC-Updater/releases/latest">x64 portable</a>
           <a data-file="Portable-arm64.zip" href="https://github.com/strikrx/VLC-Updater/releases/latest">ARM64 portable</a>
         </p>
-        <p class="meta">Windows 10 1809 or newer, x64 and ARM64<span id="version" hidden></span></p>
+        <p class="picks meta" id="macos">
+          macOS (major releases):
+          <a data-file="macOS-arm64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Apple Silicon</a>
+          <a data-file="macOS-x86_64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Intel</a>
+        </p>
+        <p class="meta">Windows 10 1809 or newer · macOS 13 or newer (<a href="/docs#macos">updated on major releases</a>)<span id="version" hidden></span></p>
       </div>
 
       <figure class="update">
@@ -153,15 +152,6 @@
         </div>
       </li>
     </ul>
-
-    <details id="macos" class="meta">
-      <summary>macOS 27.14 (not supported)</summary>
-      <p class="picks meta">
-        macOS 13 or newer, <a href="/docs#macos">not supported or tested</a>:
-        <a data-file="macOS-arm64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Apple Silicon</a>
-        <a data-file="macOS-x86_64.dmg" href="https://github.com/strikrx/VLC-Updater/releases/latest">Intel</a>
-      </p>
-    </details>
   </main>
 
   <footer>
@@ -170,11 +160,6 @@
 
   <script>
     (() => {
-      if (document.documentElement.classList.contains("is-mac")) {
-        const mac = document.getElementById("macos");
-        if (mac) mac.open = true;
-      }
-
       const el = document.querySelector(".build");
       if (!el) return;
       const now = new Date();
