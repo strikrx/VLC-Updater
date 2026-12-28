@@ -39,6 +39,17 @@
                 </Expander.Header>
                 <StackPanel Spacing="12">
                     <ComboBox x:Name="BackdropPicker" Header="Window background" HorizontalAlignment="Stretch" SelectionChanged="BackdropPicker_SelectionChanged" />
+                    <StackPanel x:Name="BackdropOptions" Spacing="8" Visibility="Collapsed">
+                        <Slider x:Name="BackdropOpacitySlider" Header="Opacity" Minimum="0" Maximum="100" StepFrequency="1"
+                                ValueChanged="BackdropSlider_ValueChanged" />
+                        <StackPanel x:Name="AcrylicOptions" Spacing="8">
+                            <Slider x:Name="TintSlider" Header="Tint opacity" Minimum="0" Maximum="100" StepFrequency="1"
+                                    ValueChanged="BackdropSlider_ValueChanged" />
+                            <Slider x:Name="LuminositySlider" Header="Luminosity" Minimum="0" Maximum="100" StepFrequency="1"
+                                    ValueChanged="BackdropSlider_ValueChanged" />
+                        </StackPanel>
+                        <Button Content="Reset background sliders" Click="ResetBackdropSliders_Click" />
+                    </StackPanel>
                     <Grid>
                         <TextBlock Text="Accent color" />
                         <TextBlock x:Name="AccentName" HorizontalAlignment="Right" Style="{StaticResource VnuLabel}" />

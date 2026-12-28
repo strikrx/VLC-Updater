@@ -16,18 +16,31 @@ public static class StateStore
     /// <summary>Reads state.json, or the backup of the previous save if it is damaged.</summary>
     public static AppState Load()
     {
-        return Migrate(TryRead(FilePath) ?? TryRead(FilePath + ".bak") ?? new AppState());
+        var saved = TryRead(FilePath) ?? TryRead(FilePath + ".bak");
+        if (saved is null) return Migrate(new AppState());
+
+        var needsBackdropMigration = !saved.MigratedBackdropDefault;
+        var state = Migrate(saved);
+        if (needsBackdropMigration) Save(state);
+        return state;
     }
 
     /// <summary>
-    /// 27.5: orange used to be the default and was written to every state.json, so it moves to the Windows accent once.
-    /// Anyone who wants orange picks it again and it stays.
+    /// Move the old default accent to the Windows accent once. Switch every existing background to the new
+    /// solid-black default once, then retain any later background selection.
     /// </summary>
     private static AppState Migrate(AppState state)
     {
-        if (state.Migrated275) return state;
-        if (string.Equals(state.AccentColor, "orange", StringComparison.OrdinalIgnoreCase)) state.AccentColor = "system";
-        state.Migrated275 = true;
+        if (!state.Migrated275)
+        {
+            if (string.Equals(state.AccentColor, "orange", StringComparison.OrdinalIgnoreCase)) state.AccentColor = "system";
+            state.Migrated275 = true;
+        }
+        if (!state.MigratedBackdropDefault)
+        {
+            state.Backdrop = "default";
+            state.MigratedBackdropDefault = true;
+        }
         return state;
     }
 
@@ -42,7 +55,7 @@ public static class StateStore
             state.History ??= new();
             state.ArchOverride ??= "auto";
             state.AccentColor ??= "system";
-            state.Backdrop = state.Backdrop switch { "black" => "alt", "acrylic" or null => "default", var other => other };
+            state.Backdrop = state.Backdrop switch { "black" or null => "default", "acrylic" => "alt", var other => other };
             return state;
         }
         catch { return null; }

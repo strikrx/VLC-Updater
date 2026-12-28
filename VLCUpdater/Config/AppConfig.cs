@@ -44,6 +44,10 @@ public static class AppConfig
     public static readonly TimeSpan EntranceDuration = TimeSpan.FromMilliseconds(240);
     public static readonly TimeSpan StartupStagger = TimeSpan.FromMilliseconds(55);
     public const double EntranceOffset = 12;
+    public const double DefaultBackdropOpacity = 100;
+    public const double AltBackdropOpacity = 100;
+    public const double AltTintOpacity = 20;
+    public const double AltLuminosityOpacity = 80;
 
     // ---- VLC nightly channels (update here if VideoLAN renames one) ----
     // First folder that lists builds wins; subsequent entries are fallbacks.

@@ -62,16 +62,33 @@ public sealed partial class MainWindow
 
     private void ApplyBackdrop()
     {
-        // Where a material isn't available, stay solid (black or white, never see-through).
-        SystemBackdrop = _state.Backdrop switch
+        var acrylic = DesktopAcrylicController.IsSupported() &&
+                      (_state.Backdrop == "alt" || _state.Backdrop == "default" && _state.DefaultBackdropOpacity < 100);
+        if (acrylic)
         {
-            "mica" when MicaController.IsSupported() => new MicaBackdrop(),
-            "micaalt" when MicaController.IsSupported() => new MicaBackdrop { Kind = MicaKind.BaseAlt },
-            "default" when DesktopAcrylicController.IsSupported() => new ThinAcrylic(),
-            _ => null
-        };
-        var dark = IsDark;
-        Root.Background = new SolidColorBrush(SystemBackdrop is not null ? Colors.Transparent : dark ? Colors.Black : Colors.White);
+            var material = SystemBackdrop as ThinAcrylic ?? new ThinAcrylic();
+            material.Configure(_state.Backdrop == "alt" ? _state.AltTintOpacity : 0,
+                _state.Backdrop == "alt" ? _state.AltLuminosityOpacity : 0);
+            if (SystemBackdrop != material) SystemBackdrop = material;
+        }
+        else
+        {
+            SystemBackdrop = _state.Backdrop switch
+            {
+                "mica" when MicaController.IsSupported() => new MicaBackdrop(),
+                "micaalt" when MicaController.IsSupported() => new MicaBackdrop { Kind = MicaKind.BaseAlt },
+                _ => null
+            };
+        }
+
+        var solid = IsDark ? Colors.Black : Colors.White;
+        if (SystemBackdrop is ThinAcrylic)
+        {
+            var opacity = _state.Backdrop == "alt" ? 100 - _state.AltBackdropOpacity : _state.DefaultBackdropOpacity;
+            var alpha = (byte)Math.Clamp(Math.Round(opacity * 2.55), 0, 255);
+            Root.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(alpha, solid.R, solid.G, solid.B));
+        }
+        else Root.Background = new SolidColorBrush(SystemBackdrop is null ? solid : Colors.Transparent);
     }
 
     private bool IsDark => Root.ActualTheme == ElementTheme.Default
@@ -82,11 +99,23 @@ public sealed partial class MainWindow
     private sealed partial class ThinAcrylic : SystemBackdrop
     {
         private DesktopAcrylicController? _c;
+        private float _tint, _luminosity;
+
+        public void Configure(double tint, double luminosity)
+        {
+            _tint = (float)Math.Clamp(tint / 100, 0, 1);
+            _luminosity = (float)Math.Clamp(luminosity / 100, 0, 1);
+            if (_c is null) return;
+            _c.TintOpacity = _tint;
+            _c.LuminosityOpacity = _luminosity;
+        }
 
         protected override void OnTargetConnected(Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop target, XamlRoot root)
         {
             base.OnTargetConnected(target, root);
             _c = new() { Kind = DesktopAcrylicKind.Thin };
+            _c.TintOpacity = _tint;
+            _c.LuminosityOpacity = _luminosity;
             _c.SetSystemBackdropConfiguration(GetDefaultSystemBackdropConfiguration(target, root));
             _c.AddSystemBackdropTarget(target);
         }

@@ -17,6 +17,7 @@ public sealed partial class SettingsPanel : UserControl
 {
     private AppState _state = new();
     private bool _loading;
+    private readonly DispatcherTimer _backdropSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private readonly List<Button> _accentButtons = new();
     private readonly Dictionary<string, (Border Ring, FontIcon Check)> _accentMarks = new(StringComparer.OrdinalIgnoreCase);
 
@@ -52,6 +53,11 @@ public sealed partial class SettingsPanel : UserControl
     public SettingsPanel()
     {
         InitializeComponent();
+        _backdropSaveTimer.Tick += (_, _) =>
+        {
+            _backdropSaveTimer.Stop();
+            StateStore.Save(_state);
+        };
         ReleaseLink.NavigateUri = new Uri($"{AppConfig.RepoUrl}/releases/tag/v{Services.Net.Label(Services.Net.CurrentVersion)}");
 
         UseColorButton.Click += (_, _) =>
@@ -127,6 +133,7 @@ public sealed partial class SettingsPanel : UserControl
         BuildArchPicker();
         BuildAccentRow();
         BuildBackdropPicker();
+        LoadBackdropOptions();
         BuildPausePicker();
         BuildBackgroundPicker();
         ReloadBackground();
@@ -176,7 +183,7 @@ public sealed partial class SettingsPanel : UserControl
         var mica = MicaController.IsSupported();
         foreach (var (key, name, ok) in new[]
                  {
-                     ("alt", "Solid black", true), ("default", "Acrylic", DesktopAcrylicController.IsSupported()),
+                     ("default", "Default (solid black)", true), ("alt", "Alt (Acrylic)", DesktopAcrylicController.IsSupported()),
                      ("mica", "Mica", mica), ("micaalt", "Mica Alt", mica)
                  })
             BackdropPicker.Items.Add(new ComboBoxItem { Content = ok ? name : name + " (not available on this PC)", Tag = key, IsEnabled = ok });
@@ -188,6 +195,50 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (_loading || BackdropPicker.SelectedItem is not ComboBoxItem { Tag: string key }) return;
         Save(s => s.Backdrop = key);
+        LoadBackdropOptions();
+        BackdropChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void LoadBackdropOptions()
+    {
+        var loading = _loading;
+        _loading = true;
+        var alt = _state.Backdrop == "alt";
+        BackdropOptions.Visibility = _state.Backdrop is "default" or "alt" ? Visibility.Visible : Visibility.Collapsed;
+        AcrylicOptions.Visibility = alt ? Visibility.Visible : Visibility.Collapsed;
+        BackdropOpacitySlider.Header = alt ? "Material strength" : "Black opacity";
+        BackdropOpacitySlider.IsEnabled = DesktopAcrylicController.IsSupported();
+        BackdropOpacitySlider.Value = Math.Clamp(alt ? _state.AltBackdropOpacity : _state.DefaultBackdropOpacity, 0, 100);
+        TintSlider.Value = Math.Clamp(_state.AltTintOpacity, 0, 100);
+        LuminositySlider.Value = Math.Clamp(_state.AltLuminosityOpacity, 0, 100);
+        _loading = loading;
+    }
+
+    private void BackdropSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading || BackdropOpacitySlider is null || TintSlider is null || LuminositySlider is null) return;
+        if (_state.Backdrop == "default") _state.DefaultBackdropOpacity = BackdropOpacitySlider.Value;
+        else if (_state.Backdrop == "alt")
+        {
+            _state.AltBackdropOpacity = BackdropOpacitySlider.Value;
+            _state.AltTintOpacity = TintSlider.Value;
+            _state.AltLuminosityOpacity = LuminositySlider.Value;
+        }
+        else return;
+        _backdropSaveTimer.Stop();
+        _backdropSaveTimer.Start();
+        BackdropChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ResetBackdropSliders_Click(object sender, RoutedEventArgs e)
+    {
+        _state.DefaultBackdropOpacity = AppConfig.DefaultBackdropOpacity;
+        _state.AltBackdropOpacity = AppConfig.AltBackdropOpacity;
+        _state.AltTintOpacity = AppConfig.AltTintOpacity;
+        _state.AltLuminosityOpacity = AppConfig.AltLuminosityOpacity;
+        _backdropSaveTimer.Stop();
+        StateStore.Save(_state);
+        LoadBackdropOptions();
         BackdropChanged?.Invoke(this, EventArgs.Empty);
     }
 

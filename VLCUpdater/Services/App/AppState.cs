@@ -103,8 +103,14 @@ public sealed class AppState
     public bool Snow { get; set; } = true;
     /// <summary>#recache#: clear cached VLC installers once this updater version is running.</summary>
     public string? ClearCacheAtVersion { get; set; }
-    /// <summary>"alt" (solid black), "default" (thin Acrylic), "mica" or "micaalt".</summary>
-    public string Backdrop { get; set; } = "alt";
+    /// <summary>"default" (solid black), "alt" (thin Acrylic), "mica" or "micaalt".</summary>
+    public string Backdrop { get; set; } = "default";
+    /// <summary>Existing settings have been switched to the new default once.</summary>
+    public bool MigratedBackdropDefault { get; set; }
+    public double DefaultBackdropOpacity { get; set; } = AppConfig.DefaultBackdropOpacity;
+    public double AltBackdropOpacity { get; set; } = AppConfig.AltBackdropOpacity;
+    public double AltTintOpacity { get; set; } = AppConfig.AltTintOpacity;
+    public double AltLuminosityOpacity { get; set; } = AppConfig.AltLuminosityOpacity;
     public bool ExpertMode { get; set; }
 
     // ---- release tags ----
