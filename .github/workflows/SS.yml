@@ -1,15 +1,15 @@
-name: Test App Screenshot
+name: Update App Screenshot
 
 on:
   release:
     types: [published]
-  workflow_dispatch: # Enables the manual "Run workflow" button in the Actions tab
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  capture-test-screenshot:
+  capture-screenshot:
     runs-on: windows-latest
 
     steps:
@@ -23,17 +23,14 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path "./installer" | Out-Null
 
-          # Download the latest x64 Inno Setup installer
           gh release download --pattern "VLCUpdater-Setup-*-x64.exe" --dir "./installer"
 
-          # Run Inno Setup silently and wait for installation to complete
           $installer = Get-ChildItem "./installer/VLCUpdater-Setup-*-x64.exe" | Select-Object -First 1
           Start-Process -FilePath $installer.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
 
       - name: Launch Installed App & Capture Window
         shell: pwsh
         run: |
-          # Locate the installed executable in Program Files or LocalAppData
           $searchPaths = @(
             "$env:ProgramFiles\VLC Updater",
             "$env:ProgramFiles\VLCUpdater",
@@ -48,7 +45,6 @@ jobs:
             throw "Could not find installed VLCUpdater executable in standard install paths."
           }
 
-          # Launch the app and give the UI plenty of time to render
           $proc = Start-Process -FilePath $exe.FullName -PassThru
           Start-Sleep -Seconds 7
 
@@ -77,19 +73,18 @@ jobs:
           $bitmap = New-Object System.Drawing.Bitmap $width, $height
           $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
           $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
-          $bitmap.Save("temp_screenshot.png", [System.Drawing.Imaging.ImageFormat]::Png)
 
+          # Ensure site/ exists and save directly to site/app.png (overwrites if it already exists)
+          New-Item -ItemType Directory -Force -Path "site" | Out-Null
+          $bitmap.Save("$PWD\site\app.png", [System.Drawing.Imaging.ImageFormat]::Png)
+
+          $graphics.Dispose()
+          $bitmap.Dispose()
           Stop-Process -Id $proc.Id -Force
-
-      - name: Convert to WebP & Cleanup
-        shell: pwsh
-        run: |
-          ffmpeg -y -i temp_screenshot.png -c:v libwebp -quality 85 test.webp
-          Remove-Item temp_screenshot.png
           Remove-Item -Recurse -Force "./installer"
 
-      - name: Commit and Push test.webp
+      - name: Commit and Push site/app.png
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
-          commit_message: "test: update root test.webp screenshot"
-          file_pattern: "test.webp"
+          commit_message: "chore: update site/app.png screenshot"
+          file_pattern: "site/app.png"
