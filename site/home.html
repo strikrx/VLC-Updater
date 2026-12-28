@@ -60,6 +60,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header>
     <a class="brand" href="/home">
       <img src="/VLC.png" alt="" width="28" height="28">
@@ -72,7 +73,7 @@
     </nav>
   </header>
 
-  <main>
+  <main id="main">
     <section class="hero">
       <div>
         <h1>Your VLC nightly, kept current.</h1>
@@ -93,9 +94,15 @@
 
       <figure class="update">
         <img src="/VLC.png" alt="" width="120" height="120">
-        <div class="build" title="Replay" role="button" tabindex="0">202612<del>25</del>-0426<br>202612<ins>26</ins>-0426</div>
-        <figcaption>An example update. Changed digits are marked, as in the app.</figcaption>
+        <button class="build" type="button" title="Replay example">202612<del>25</del>-0426<br>202612<ins>26</ins>-0426</button>
+        <figcaption>Example update. Select the build to replay the highlight.</figcaption>
       </figure>
+    </section>
+
+    <section class="quick-guide" aria-label="Getting started">
+      <div><span class="step-number">01</span><strong>Install</strong><p>Choose the installer for your PC or use the portable ZIP.</p></div>
+      <div><span class="step-number">02</span><strong>Check</strong><p>Open the app to compare your VLC build with the latest nightly.</p></div>
+      <div><span class="step-number">03</span><strong>Update</strong><p>Choose automatic installs or update when you are ready.</p></div>
     </section>
 
     <div class="shot">
@@ -128,7 +135,7 @@
         <i data-lucide="list" aria-hidden="true"></i>
         <div>
           <h2>See what changed</h2>
-          <p>The VLC commits between your build and the newest, grouped by area.</p>
+          <p>See commits between builds and an estimated time for the next nightly.</p>
         </div>
       </li>
       <li>
