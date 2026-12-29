@@ -9,6 +9,7 @@
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20-555?style=flat-square&logo=apple)](#macos)
 [![Architecture](https://img.shields.io/badge/Windows_arch-x64%20%7C%20ARM64-444?style=flat-square)](#install)
 [![Stack](https://img.shields.io/badge/.NET-11%20%7C%20WinUI%203-512BD4?style=flat-square&logo=dotnet)](#stack)
+[![Build & Release](https://github.com/strikrx/VLC-Updater/actions/workflows/build.yml/badge.svg)](https://github.com/strikrx/VLC-Updater/actions/workflows/build.yml)
 
 [Website](https://vlc.devs.surf/home) · [Docs](https://vlc.devs.surf/docs) · [Install](#install) · [macOS](#macos) · [Features](#features) · [yt-dlp](#yt-dlp-tab) · [Self-update](#self-update) · [Background checks](#background-checks) · [Portable](#portable-mode) · [Privacy](#privacy) · [Other platforms](#other-platforms) · [For developers](#for-developers)
 
