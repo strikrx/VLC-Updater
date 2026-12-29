@@ -146,6 +146,14 @@ public static class Strings
 
     // ---- updating this updater ----
     public const string SelfUpdating = "Updating the Updater\u2026";
+    public const string RetryUpdate = "Retry update";
+    public const string SelfUpdateFailedTitle = "Updater update failed";
+    public const string SelfUpdateWaiting = "Waiting for yt-dlp to finish before restarting…";
+    public static string SelfDownloadDetail(DownloadProgress p) => p.Note ?? Format.Join(
+        p.Total > 0 ? $"{Math.Clamp(p.Percent, 0, 100):0}%" : null,
+        p.Total > 0 ? $"{Format.Bytes(p.Received)} of {Format.Bytes(p.Total)}" : Format.Bytes(p.Received),
+        p.BytesPerSecond > 0 ? $"{Format.Bytes(p.BytesPerSecond)}/s" : null,
+        p.Eta is { } eta ? $"{Format.Eta(eta)} left" : null);
     public static string SelfUpdateRange(Version to) => $"v{Net.Label(Net.CurrentVersion)}  \u2192  v{Net.Label(to)}";
     public const string Restarting = "Restarting\u2026";
     public static string RestartingDetail(Version v) => $"Installing v{Net.Label(v)}. This window reopens by itself.";

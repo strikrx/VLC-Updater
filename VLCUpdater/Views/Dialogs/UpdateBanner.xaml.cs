@@ -30,6 +30,7 @@ public sealed partial class UpdateBanner : UserControl
         NotesLink.Visibility = showNotes ? Visibility.Visible : Visibility.Collapsed;
         LaterButton.Content = Strings.LaterDismiss;
         LaterButton.Visibility = Visibility.Visible;
+        UpdateProgress.Visibility = Visibility.Collapsed;
         Surface.Visibility = Visibility.Visible;
     }
 
@@ -43,6 +44,32 @@ public sealed partial class UpdateBanner : UserControl
         NotesLink.Visibility = Visibility.Collapsed;
         LaterButton.Content = dismiss;
         LaterButton.Visibility = Visibility.Visible;
+        UpdateProgress.Visibility = Visibility.Collapsed;
+        Surface.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Shows the current update stage while the rest of the app remains visible.</summary>
+    public void ShowProgress(string title, string detail, double? percent)
+    {
+        TitleText.Text = title;
+        DetailText.Text = detail;
+        ChipIcon.Glyph = Icons.Tag;
+        NotesLink.Visibility = LaterButton.Visibility = UpdateButton.Visibility = Visibility.Collapsed;
+        UpdateProgress.Visibility = Visibility.Visible;
+        UpdateProgress.IsIndeterminate = percent is null;
+        UpdateProgress.Value = percent ?? 0;
+        Surface.Visibility = Visibility.Visible;
+    }
+
+    public void ShowFailure(string title, string detail)
+    {
+        ChipIcon.Glyph = Icons.Warn;
+        TitleText.Text = title;
+        DetailText.Text = detail;
+        UpdateProgress.Visibility = NotesLink.Visibility = Visibility.Collapsed;
+        UpdateButton.Content = Strings.RetryUpdate;
+        UpdateButton.Visibility = LaterButton.Visibility = Visibility.Visible;
+        LaterButton.Content = Strings.LaterDismiss;
         Surface.Visibility = Visibility.Visible;
     }
 

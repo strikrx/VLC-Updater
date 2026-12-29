@@ -24,6 +24,8 @@
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="TitleText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <TextBlock x:Name="DetailText" Style="{StaticResource VnuLabel}" TextWrapping="Wrap" />
+                <ProgressBar x:Name="UpdateProgress" Minimum="0" Maximum="100"
+                             Margin="0,6,0,0" Visibility="Collapsed" />
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

@@ -105,7 +105,7 @@ public sealed partial class MainWindow
     {
         if (_selfUpdate is not { } info) return;
         if (!SelfUpdater.IsInstalledCopy() || info.Flags.HasFlag(ReleaseFlags.Manual)) { OpenUrl(info.PageUrl); return; }
-        await RunGuardedAsync(() => ApplySelfUpdateAsync(info));
+        await RunGuardedAsync(async () => { await InstallOrOpenAsync(info, installed: true); });
     }
 
     /// <summary>"What's new" on the banner: the release notes, without installing anything.</summary>
@@ -148,7 +148,8 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) when (_cts.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            Banner.ShowNotice(Strings.WentWrong, Strings.SelfFailed(ex.Message), Strings.Ok);
+            Status.Set(Strings.SelfUpdateFailedTitle, ex.Message, Phase.Bad);
+            Banner.ShowFailure(Strings.SelfUpdateFailedTitle, Strings.SelfFailed(ex.Message));
             return false; // a broken self-update must not stop VLC from updating
         }
     }
@@ -161,14 +162,29 @@ public sealed partial class MainWindow
 
     private async Task ApplySelfUpdateAsync(SelfUpdateInfo info, IProgress<DownloadProgress>? progress = null)
     {
-        Banner.Hide();
+        var downloading = true;
+        if (progress is null)
+            Banner.ShowProgress(Strings.SelfUpdating, Strings.SelfUpdateRange(info.Version), null);
         Status.Set(Strings.SelfUpdating, Strings.SelfUpdateRange(info.Version), Phase.Download);
         Status.SetBar(true, indeterminate: false);
 
-        var path = await SelfUpdater.DownloadAsync(info, progress ?? MakeProgress(Strings.SelfUpdating), Ct);
+        var statusProgress = MakeProgress(Strings.SelfUpdating);
+        var display = progress ?? new Progress<DownloadProgress>(p =>
+        {
+            if (_closed || !downloading) return;
+            statusProgress.Report(p);
+            Banner.ShowProgress(Strings.SelfUpdating, Strings.SelfDownloadDetail(p),
+                p.Note is null && p.Total > 0 ? Math.Clamp(p.Percent, 0, 100) : null);
+        });
+        string path;
+        try { path = await SelfUpdater.DownloadAsync(info, display, Ct); }
+        finally { downloading = false; } // ignore queued progress after completion or failure
 
         Status.Set(Strings.Restarting, Strings.RestartingDetail(info.Version), Phase.Working);
         Status.SetBar(true);
+        if (progress is null)
+            Banner.ShowProgress(Strings.Restarting,
+                _ytDlpTask.IsCompleted ? Strings.RestartingDetail(info.Version) : Strings.SelfUpdateWaiting, null);
         if (info.Flags.HasFlag(ReleaseFlags.Clear)) { _state.ResetAtVersion = info.Version.ToString(); StateStore.Save(_state); }
         if (info.Flags.HasFlag(ReleaseFlags.Recache)) { _state.ClearCacheAtVersion = info.Version.ToString(); StateStore.Save(_state); }
         Gate.ShowRestarting(); // only visible during a required update
