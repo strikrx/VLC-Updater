@@ -223,6 +223,7 @@ public sealed partial class MainWindow : Window
         }
         // The VLC status card and buttons have nothing to say about a download.
         Status.Visibility = Actions.Visibility = i == 3 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateDownloadShelfVisibility();
         if (i == 3) _ = RefreshYtDlpPageAsync();
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
@@ -162,7 +163,7 @@ public static partial class YtDlp
 
         Add(forApp,
             "--encoding", "utf-8", "--color", "never", "--newline", "--progress",
-            "--progress-template", "download:VNUP|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
+            "--progress-template", "download:VNUP|%(info.id)s:%(info.format_id)s|%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress._speed_str)s",
             "--progress-template", "postprocess:VNUW|%(progress.postprocessor)s",
             "--print", "after_move:VNUF|%(filepath)s");
         a.AddRange((string[])["-P", r.Folder, r.Playlist ? "--yes-playlist" : "--no-playlist"]);
@@ -321,6 +322,7 @@ public static partial class YtDlp
         using var p = Process.Start(info)!;
         string? file = null, error = null;
         var count = 0;
+        var estimate = new DownloadEstimate();
         try
         {
             // Both pipes, one consumer: no deadlock, and no two readers updating the same variables.
@@ -329,13 +331,15 @@ public static partial class YtDlp
                 var line = output.Content;
                 if (!line.StartsWith("VNU", StringComparison.Ordinal)) { log.Enqueue(line); if (log.Count > 200) log.Dequeue(); }
                 var part = line.Split('|');
-                if (part[0] == "VNUP" && part.Length == 4)
+                if (part[0] == "VNUP" && part.Length == 7)
                 {
-                    double? percent = double.TryParse(part[1].Trim().TrimEnd('%'),
-                        System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
-                    progress.Report(new(percent, Strings.DownloadRate(part[2].Trim(), part[3].Trim())));
+                    progress.Report(estimate.Report(part[1], part[2], part[3], part[4], part[5], part[6]));
                 }
-                else if (part[0] == "VNUW") progress.Report(new(null, Strings.DownloadProcessing));
+                else if (part[0] == "VNUW")
+                {
+                    estimate = new();
+                    progress.Report(new(null, Strings.DownloadProcessing));
+                }
                 else if (line.StartsWith("VNUF|", StringComparison.Ordinal)) { file = line[5..]; count++; }
                 else if (line.StartsWith("ERROR:", StringComparison.Ordinal)) error = line;
             }
@@ -473,5 +477,58 @@ public static class YtDlpSchedule
     {
         s.YtDlpCheckedBy = appVersion;
         s.YtDlpSkipUntil = found ? null : now.AddMonths(AppConfig.YtDlpMissingMonths);
+    }
+}
+
+/// <summary>Estimates the current stream from bytes transferred over a rolling window.</summary>
+internal sealed class DownloadEstimate
+{
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Queue<(double Time, double Bytes)> _samples = new();
+    private string? _stream;
+    private double? _lastBytes;
+    private const double WindowSeconds = 45;
+
+    public YtDlpProgress Report(string stream, string percent, string downloaded, string total, string estimated, string speed)
+    {
+        static double? Number(string value) =>
+            double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) && n >= 0 ? n : null;
+
+        var bytes = Number(downloaded);
+        var size = Number(total) ?? Number(estimated);
+        var now = _clock.Elapsed.TotalSeconds;
+        if (_stream != stream || (bytes is { } b && _lastBytes is { } last && b < last))
+        {
+            _samples.Clear();
+            _stream = stream;
+            _lastBytes = null;
+        }
+
+        double? rate = null;
+        if (bytes is { } current)
+        {
+            _lastBytes = current;
+            _samples.Enqueue((now, current));
+            // Keep one sample at or before the window boundary.
+            while (_samples.Count > 1 && now - _samples.ElementAt(1).Time >= WindowSeconds)
+                _samples.Dequeue();
+            var first = _samples.Peek();
+            if (now - first.Time >= 5 && current > first.Bytes)
+                rate = (current - first.Bytes) / (now - first.Time);
+        }
+
+        double? value = Number(percent.Trim().TrimEnd('%'));
+        if (bytes is { } done && size is > 0) value = 100 * done / size.Value;
+        if (value is { } p) value = Math.Clamp(p, 0, 100);
+        var rateText = rate is > 0 ? $"{Format.Bytes(rate.Value)}/s" : speed.Trim();
+        if (rateText is "NA" or "N/A" or "Unknown") rateText = "";
+        string? eta = null;
+        if (bytes is { } received && size is { } length && length > received && rate is > 0)
+        {
+            var seconds = (length - received) / rate.Value;
+            if (seconds <= TimeSpan.FromDays(7).TotalSeconds)
+                eta = $"~{Format.Eta(TimeSpan.FromSeconds(seconds))} left";
+        }
+        return new(value, Format.Join(rateText, eta) is { Length: > 0 } detail ? detail : Strings.DownloadEstimating);
     }
 }

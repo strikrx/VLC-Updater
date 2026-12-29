@@ -169,6 +169,26 @@ public sealed partial class MainWindow
     // ---------- the yt-dlp tab ----------
 
     private CancellationTokenSource? _downloadCts;
+
+    private void DownloadShelf_Click(object sender, RoutedEventArgs e) => Nav.SelectedItem = YtDlpNav;
+
+    private void UpdateDownloadShelfVisibility()
+    {
+        if (DownloadShelf is not null)
+            DownloadShelf.Visibility = _downloadCts is not null && NavIndex() != 3
+                ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowDownloadProgress(double? percent, string detail)
+    {
+        YtDlpPage.SetProgress(percent, detail);
+        DownloadShelfTitle.Text = Strings.DownloadNow;
+        DownloadShelfDetail.Text = detail;
+        DownloadShelfPercent.Text = percent is { } p ? $"{Math.Floor(p):0}%" : "";
+        DownloadShelfProgress.IsIndeterminate = percent is null;
+        DownloadShelfProgress.Value = percent ?? 0;
+        UpdateDownloadShelfVisibility();
+    }
     private bool _toolsFound, _installStarted;
     private (bool YtDlp, bool Ffmpeg, bool Deno) _tools;
 
@@ -304,7 +324,7 @@ public sealed partial class MainWindow
         {
             if (_ytDlpBusy)
             {
-                YtDlpPage.SetProgress(null, Strings.DownloadWaiting);
+                ShowDownloadProgress(null, Strings.DownloadWaiting);
                 await _ytDlpTask.WaitAsync(cts.Token);
             }
             // While downloading: no yt-dlp update, and a self-update waits before restarting.
@@ -312,7 +332,7 @@ public sealed partial class MainWindow
             _ytDlpTask = finished.Task;
             Settings.YtDlpSettings.SetBusy(true);
             KeepAwake(true);
-            YtDlpPage.SetProgress(null, Strings.DownloadStarting);
+            ShowDownloadProgress(null, Strings.DownloadStarting);
 
             var exe = await Task.Run(YtDlp.Find);
             if (exe is null) { await RefreshYtDlpPageAsync(); YtDlpPage.SetProgress(0, Strings.YtDlpNotFound); return; }
@@ -329,7 +349,7 @@ public sealed partial class MainWindow
                 var progress = new Progress<YtDlpProgress>(p =>
                 {
                     if (i == current && ReferenceEquals(_downloadCts, cts) && !cts.IsCancellationRequested)
-                        YtDlpPage.SetProgress(p.Percent, tag + p.Detail);
+                        ShowDownloadProgress(p.Percent, tag + p.Detail);
                 });
                 var result = await YtDlp.DownloadAsync(exe, request with { Url = links[i] }, progress, cts.Token);
                 if (_closed) return;
@@ -378,6 +398,7 @@ public sealed partial class MainWindow
         finally
         {
             _downloadCts = null;
+            if (!_closed) DownloadShelf.Visibility = Visibility.Collapsed;
             finished.TrySetResult();
             if (holdsYtDlp)
             {

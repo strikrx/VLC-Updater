@@ -56,6 +56,32 @@
                         <TransitionCollection><RepositionThemeTransition IsStaggeringEnabled="False" /></TransitionCollection>
                     </StackPanel.ChildrenTransitions>
                     <v:UpdateBanner x:Name="Banner" />
+                    <Button x:Name="DownloadShelf" Visibility="Collapsed" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch" Padding="14,10"
+                            CornerRadius="{StaticResource VnuCardRadius}" Click="DownloadShelf_Click"
+                            AutomationProperties.Name="Open yt-dlp download">
+                        <Grid RowSpacing="7">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE896;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock x:Name="DownloadShelfTitle" Text="yt-dlp · Downloading" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="DownloadShelfDetail" Style="{StaticResource VnuLabel}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock x:Name="DownloadShelfPercent" Grid.Column="2" VerticalAlignment="Center"
+                                           Style="{StaticResource VnuNumber}" />
+                            </Grid>
+                            <ProgressBar x:Name="DownloadShelfProgress" Grid.Row="1" Minimum="0" Maximum="100" />
+                        </Grid>
+                    </Button>
                     <InfoBar x:Name="YtDlpBar" Title="yt-dlp" IsOpen="False" />
                     <InfoBar x:Name="Notice" IsOpen="False" />
                     <v:StatusCard x:Name="Status" />

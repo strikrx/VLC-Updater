@@ -283,7 +283,7 @@ public sealed partial class YtDlpPanel : UserControl
         Bar.Visibility = _running ? Visibility.Visible : Visibility.Collapsed;
         Bar.IsIndeterminate = percent is null;
         Bar.Value = percent ?? 0;
-        PercentText.Text = _running && percent is { } done ? $"{done:0}%" : "";
+        PercentText.Text = _running && percent is { } done ? $"{Math.Floor(done):0}%" : "";
     }
 
     private string[] Links() => UrlBox.Text.Split(['\r', '\n', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();

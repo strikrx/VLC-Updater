@@ -326,6 +326,8 @@ public static class Strings
     public const string DownloadStarting = "Starting…";
     public const string DownloadWaiting = "Waiting for the yt-dlp update to finish…";
     public const string DownloadProcessing = "Finishing the file…";
+    public const string DownloadEstimating = "Estimating time left…";
+    public const string DownloadNow = "yt-dlp · Downloading";
     public const string DownloadCancelled = "Download cancelled.";
     public const string DownloadNothingNew = "Finished. No new video or audio file was created; check the folder for other files.";
     public const string DownloadFailed = "yt-dlp couldn't download this link.";
@@ -333,7 +335,6 @@ public static class Strings
     public const string DownloadToolsMissing = "yt-dlp does the downloading, FFmpeg joins and converts files, and Deno is needed for YouTube.";
     public const string PresetApplied = "Preset applied. Press Download when you're ready.";
     public const string Inspecting = "Looking up formats…";
-    public static string DownloadRate(string speed, string eta) => $"{speed} · {eta} left";
     public static string DownloadDone(string file, int count) =>
         count > 1 ? $"Saved {count} files." : $"Saved {Path.GetFileName(file)}";
 }
